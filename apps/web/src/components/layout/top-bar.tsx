@@ -95,7 +95,7 @@ export function TopBar() {
             <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                className="group hidden h-10 flex-1 items-center gap-2 rounded-xl border border-border bg-bg px-3 text-sm font-medium text-muted/80 transition-all hover:bg-white hover:border-violet-300 max-w-xl shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] lg:flex"
+                className="group hidden h-10 flex-1 items-center gap-2 rounded-xl border border-border bg-bg px-3 text-sm font-medium text-body transition-all hover:bg-white hover:border-violet-300 max-w-xl shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)] lg:flex"
             >
                 <Search className="h-4 w-4 text-muted group-hover:text-violet-500 transition-colors" />
                 <span className="flex-1 text-left">Search transactions, services, banks...</span>
@@ -178,7 +178,7 @@ export function TopBar() {
                     {user?.avatarUrl ? (
                         <img src={user.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
                     ) : (
-                        <span className="text-xs font-bold">{user?.firstName?.substring(0, 2).toUpperCase() || "U"}</span>
+                        <span className="text-xs font-bold">{user?.firstName?.substring(0, 2).toUpperCase()}</span>
                     )}
                 </button>
             </div>

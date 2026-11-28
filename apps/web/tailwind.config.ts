@@ -1,5 +1,29 @@
 import type { Config } from "tailwindcss";
 
+/**
+ * CSS-variable colours need an explicit alpha bridge: `var(--token)` by itself
+ * makes Tailwind skip every `/NN` utility. Each themed token therefore has a
+ * matching `*-rgb` channel variable. Bare utilities keep the exact hex/rgba
+ * variable so light/dark tokens still flip; `/NN` utilities use classic rgba()
+ * so they work in older browsers too (no color-mix() dependency).
+ */
+function cssVarColor(variable: string, alphaVariable?: string): string {
+    return (({ opacityValue }: { opacityValue?: string | number }) => {
+        const opacity = opacityValue === undefined || opacityValue === null ? undefined : String(opacityValue);
+
+        if (!opacity || opacity.startsWith("var(")) return `var(${variable})`;
+
+        const numeric = opacity.endsWith("%")
+            ? Number(opacity.slice(0, -1)) / 100
+            : Number(opacity);
+        if (!Number.isFinite(numeric)) return `var(${variable})`;
+
+        const factor = Math.max(0, Math.min(numeric > 1 ? numeric / 100 : numeric, 1));
+        const alpha = alphaVariable ? `calc(var(${alphaVariable}) * ${factor})` : `${factor}`;
+        return `rgba(var(${variable}-rgb), ${alpha})`;
+    }) as unknown as string;
+}
+
 const config: Config = {
     darkMode: ["class"],
     content: [
@@ -14,9 +38,16 @@ const config: Config = {
             },
         },
         extend: {
+            // Single source of truth for the desktop sidebar gutter. The shell
+            // pads the content by this amount, the sidebar is this wide, and
+            // viewport-fixed page furniture starts after it.
+            spacing: {
+                sidebar: "16rem",
+            },
             colors: {
                 violet: {
                     "050": "#FAF8FF",
+                    50: cssVarColor("--color-violet-50"),
                     "100": "#F2EEFF",
                     "300": "#C5AAFF",
                     "400": "#9D6FF5",
@@ -24,11 +55,11 @@ const config: Config = {
                     "600": "#6C2FF2",
                     "700": "#4C00B4",
                     "800": "#3A00A8",
-                    "950": "var(--color-violet-950)",
+                    "950": cssVarColor("--color-violet-950"),
                 },
                 gray: {
-                    50: "var(--color-gray-50)",
-                    100: "var(--color-gray-100)",
+                    50: cssVarColor("--color-gray-50"),
+                    100: cssVarColor("--color-gray-100"),
                 },
                 green: {
                     "500": "#00B074",
@@ -53,17 +84,21 @@ const config: Config = {
                         : `rgb(255 255 255 / ${value})`;
                 }) as unknown as string,
                 trueWhite: "#ffffff",
-                ink: "var(--color-ink)",
-                body: "var(--color-body)",
-                muted: "var(--color-muted)",
-                border: "var(--color-border)",
-                bg: "var(--color-bg)",
+                // Fixed brand ink for literal-white surfaces in dark mode: `ink`
+                // deliberately flips to a light value there, which would vanish
+                // on `trueWhite`. This stays the same in both themes.
+                trueInk: "#1A0050",
+                ink: cssVarColor("--color-ink"),
+                body: cssVarColor("--color-body"),
+                muted: cssVarColor("--color-muted"),
+                border: cssVarColor("--color-border"),
+                bg: cssVarColor("--color-bg"),
                 marketing: {
-                    bg: "var(--marketing-bg)",
-                    surface: "var(--marketing-surface)",
-                    text: "var(--marketing-text)",
-                    secondary: "var(--marketing-secondary)",
-                    border: "var(--marketing-border)",
+                    bg: cssVarColor("--marketing-bg"),
+                    surface: cssVarColor("--marketing-surface"),
+                    text: cssVarColor("--marketing-text"),
+                    secondary: cssVarColor("--marketing-secondary"),
+                    border: cssVarColor("--marketing-border", "--marketing-border-alpha"),
                 },
             },
             fontFamily: {
