@@ -101,20 +101,20 @@ export default function SettingsPage() {
                                     <div className="space-y-6">
                                         <div className="flex items-center gap-4">
                                             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-violet-100 text-2xl font-bold text-violet-700">
-                                                {user?.firstName?.charAt(0) || "U"}
+                                                {user?.firstName?.charAt(0)}
                                             </div>
                                         </div>
                                         
                                         <div className="grid gap-6 sm:grid-cols-2">
                                             <div className="space-y-2">
                                                 <label className="text-[11px] font-bold uppercase tracking-widest text-muted">Full Name</label>
-                                                <input type="text" defaultValue={user ? `${user.firstName} ${user.lastName}` : "Ugochukwu Nebeani"} className="w-full rounded-xl border border-border bg-gray-50 px-4 py-3 text-sm font-bold text-ink focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-600" />
+                                                <input key={user?.id ?? "loading"} type="text" defaultValue={user ? `${user.firstName} ${user.lastName}` : ""} className="w-full rounded-xl border border-border bg-gray-50 px-4 py-3 text-sm font-bold text-ink focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-600" />
                                             </div>
                                             <div className="space-y-2">
                                                 <label className="text-[11px] font-bold uppercase tracking-widest text-muted">Email Address</label>
                                                 <div className="relative">
                                                     <Mail className="absolute left-4 top-3.5 h-4 w-4 text-muted" />
-                                                    <input type="email" defaultValue={user?.email || "ugo@example.com"} className="w-full rounded-xl border border-border bg-gray-50 pl-11 pr-4 py-3 text-sm font-bold text-ink focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-600" />
+                                                    <input key={user?.id ?? "loading"} type="email" defaultValue={user?.email ?? ""} className="w-full rounded-xl border border-border bg-gray-50 pl-11 pr-4 py-3 text-sm font-bold text-ink focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-600" />
                                                 </div>
                                             </div>
                                             <div className="space-y-2">
@@ -123,7 +123,7 @@ export default function SettingsPage() {
                                             </div>
                                             <div className="space-y-2">
                                                 <label className="text-[11px] font-bold uppercase tracking-widest text-muted">Phone Number</label>
-                                                <input type="tel" defaultValue="+234 801 234 5678" className="w-full rounded-xl border border-border bg-gray-50 px-4 py-3 text-sm font-bold text-ink focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-600" />
+                                                <input key={user?.id ?? "loading"} type="tel" defaultValue={user?.phoneNumber ?? ""} className="w-full rounded-xl border border-border bg-gray-50 px-4 py-3 text-sm font-bold text-ink focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-600" />
                                             </div>
                                         </div>
 

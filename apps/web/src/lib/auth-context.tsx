@@ -83,6 +83,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 // Cookie mode: trade the HttpOnly cookie for an in-memory access token first (no-op otherwise).
                 await bootstrapSession();
                 const tokens = getTokens();
+                // Reuse the profile embedded in the stored token payload on a hard
+                // reload. It is replaced by /users/me below, but means the shell
+                // never has to invent an identity while the request is in flight.
+                if (tokens?.user && !cancelled) {
+                    setUser(tokens.user);
+                }
                 if (tokens?.accessToken) {
                     const res = await apiClient.get<ApiResponse<UserResponseDto>>("/users/me");
                     if (!cancelled) {
@@ -110,8 +116,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         toast.success(`Welcome back, ${data.user.firstName}!`);
 
         const searchParams = new URLSearchParams(window.location.search);
-        window.location.href = safeReturnTo(searchParams.get("returnTo"));
-    }, []);
+        /*
+         * Keep AuthProvider mounted. A document navigation reset `user` to
+         * null, so the destination shell rendered its fallback identity until
+         * /users/me resolved. A client-side navigation preserves the profile we
+         * just received in the login response; the refresh flag cookie is set
+         * above, so middleware still sees an authenticated request.
+         */
+        router.replace(safeReturnTo(searchParams.get("returnTo")));
+    }, [router]);
 
     const login = React.useCallback(
         async (values: LoginValues) => {
