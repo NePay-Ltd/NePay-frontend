@@ -10,7 +10,7 @@ export default function FlightsPage() {
     const { mutate: joinWaitlist, isPending: isWaitlisting } = useJoinWaitlist();
 
     const FlightIllustration = (
-        <div className="relative w-full h-32 flex items-center justify-center group mb-6">
+        <div className="group relative flex h-24 w-full items-center justify-center sm:h-32">
             {/* Dotted flight path */}
             <svg className="absolute w-[80%] h-full top-0 left-[10%] text-violet-400/50 dark:text-violet-500/30 overflow-visible" viewBox="0 0 100 20" preserveAspectRatio="none">
                 <path
@@ -24,8 +24,8 @@ export default function FlightsPage() {
             </svg>
             
             {/* Plane element */}
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center bg-white dark:bg-gray-900 shadow-xl shadow-violet-500/20 border-4 border-violet-50 dark:border-white/5 z-10 transition-transform duration-700 ease-in-out group-hover:translate-x-12 group-hover:-translate-y-4">
-                <Plane className="w-10 h-10 sm:w-12 sm:h-12 text-violet-600 dark:text-violet-400 rotate-45" />
+            <div className="z-10 flex h-16 w-16 items-center justify-center rounded-full border-4 border-violet-50 bg-white shadow-xl shadow-violet-500/20 transition-transform duration-700 ease-in-out group-hover:translate-x-12 group-hover:-translate-y-4 sm:h-24 sm:w-24 dark:border-white/5 dark:bg-gray-900">
+                <Plane className="h-8 w-8 rotate-45 text-violet-600 sm:h-12 sm:w-12 dark:text-violet-400" />
             </div>
         </div>
     );

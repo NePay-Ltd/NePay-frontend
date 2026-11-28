@@ -431,7 +431,7 @@ export default function TransferPage() {
                                                     <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                                                 </button>
                                             </PopoverTrigger>
-                                            <PopoverContent className="w-[340px] p-0 md:w-[400px]">
+                                            <PopoverContent className="w-[340px] p-0 shadow-none md:w-[400px]">
                                                 <div className="rounded-md border-0 bg-white shadow-none">
                                                     <div className="flex items-center gap-2 border-b border-border px-3 py-2">
                                                         <Search className="h-4 w-4 shrink-0 text-muted" />
@@ -485,7 +485,7 @@ export default function TransferPage() {
                                             <DialogContent
                                                 hideCloseButton
                                                 style={mobilePickerStyle}
-                                                className="flex flex-col gap-0 overflow-hidden rounded-2xl border-border bg-white p-0 shadow-xl"
+                                                className="flex flex-col gap-0 overflow-hidden rounded-2xl border-border bg-white p-0 shadow-none"
                                             >
                                                 <div className="shrink-0 border-b border-border px-4 pb-3 pt-5">
                                                     <DialogTitle className="mb-3 pr-8 text-left text-base">Select a bank</DialogTitle>

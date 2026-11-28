@@ -44,7 +44,7 @@ export function KpiCard({ label, value, change, className }: KpiCardProps) {
             {change ? (
                 <div className={cn(
                     "flex items-center gap-1 text-xs font-medium mt-auto pt-1",
-                    isUp ? "text-green-600" : isDown ? "text-red-500" : "text-muted"
+                    isUp ? "text-green-700" : isDown ? "text-red-600" : "text-muted"
                 )}>
                     {isUp && <TrendingUp className="h-3.5 w-3.5 shrink-0" />}
                     {isDown && <TrendingDown className="h-3.5 w-3.5 shrink-0" />}
