@@ -3,10 +3,11 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { apiClient, hasSession } from "@/lib/api-client";
+import { apiClient } from "@/lib/api-client";
 import { WalletBalanceDto, ApiPaginated, LedgerEntryDto, ApiResponse } from "@/lib/types/api";
 import { type TxCategory } from "@/components/shared/tx-icon";
 import { mapLedgerToTransaction } from "./transactions";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export interface OverviewSummary {
     balance: number;
@@ -38,13 +39,15 @@ export const overviewKeys = {
 };
 
 export function useOverviewSummary() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<OverviewSummary>({
-        queryKey: overviewKeys.summary(),
-        queryFn: async () => {
+        queryKey: scope(overviewKeys.summary()),
+        queryFn: async ({ signal }) => {
             // Fetch real balance and recent transactions concurrently
             const [balanceRes, txRes] = await Promise.all([
-                apiClient.get<ApiResponse<WalletBalanceDto>>("/wallet"),
-                apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>("/wallet/transactions?page=1&limit=5")
+                apiClient.get<ApiResponse<WalletBalanceDto>>("/wallet", { signal }),
+                apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>("/wallet/transactions?page=1&limit=5", { signal })
             ]);
 
             const balance = parseFloat(balanceRes.data.data.availableBalance);
@@ -82,6 +85,6 @@ export function useOverviewSummary() {
             };
         },
         staleTime: 60_000,
-        enabled: hasSession(),
+        enabled: customerEnabled,
     });
 }

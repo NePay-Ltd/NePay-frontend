@@ -49,22 +49,36 @@ export default function OverviewPage() {
     // Dismissal is per-tier, not permanent: dismissing the Tier 1 prompt
     // shouldn't silently suppress a genuinely new one once the account
     // reaches Tier 2 — that's a different opportunity, not a repeat of the
-    // same message. A per-viewer preference, so localStorage is the right
-    // home for it, not the backend.
+    // same message. It is per-viewer, so the key carries the authenticated id.
+    const tierBannerKey = user?.id
+        ? `nepay:tier-banner-dismissed-for-tier:${user.id}`
+        : null;
     const [tierBannerDismissedFor, setTierBannerDismissedFor] = React.useState<number | null>(null);
     React.useEffect(() => {
+        // The old shared key belonged to whichever account dismissed last;
+        // never let it suppress another account's banner.
         try {
-            const raw = window.localStorage.getItem("nepay:tier-banner-dismissed-for-tier");
-            if (raw) setTierBannerDismissedFor(Number(raw));
+            window.localStorage.removeItem("nepay:tier-banner-dismissed-for-tier");
+        } catch {
+            /* blocked storage — nothing to retire */
+        }
+        if (!tierBannerKey) {
+            setTierBannerDismissedFor(null);
+            return;
+        }
+        try {
+            const raw = window.localStorage.getItem(tierBannerKey);
+            const value = raw && raw.trim() !== "" ? Number(raw) : NaN;
+            setTierBannerDismissedFor(Number.isFinite(value) ? value : null);
         } catch {
             // Private mode / blocked storage — banner just always shows; not worth failing the page over.
         }
-    }, []);
+    }, [tierBannerKey]);
     const dismissTierBanner = () => {
-        if (!virtualAccount) return;
+        if (!virtualAccount || !tierBannerKey) return;
         setTierBannerDismissedFor(virtualAccount.tier);
         try {
-            window.localStorage.setItem("nepay:tier-banner-dismissed-for-tier", String(virtualAccount.tier));
+            window.localStorage.setItem(tierBannerKey, String(virtualAccount.tier));
         } catch {
             // Best-effort only — see the read side's own note.
         }
