@@ -11,6 +11,7 @@ import {
     UpgradeTierDto,
     ApiResponse,
 } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export const walletKeys = {
     all: ["wallet"] as const,
@@ -19,27 +20,33 @@ export const walletKeys = {
 };
 
 export function useWalletBalance() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<WalletBalanceDto>({
-        queryKey: walletKeys.balance(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<WalletBalanceDto>>("/wallet");
+        queryKey: scope(walletKeys.balance()),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<WalletBalanceDto>>("/wallet", { signal });
             return res.data.data;
         },
+        enabled: customerEnabled,
     });
 }
 
 export function useVirtualAccount() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<VirtualAccountResponseDto | null>({
-        queryKey: walletKeys.virtualAccount(),
-        queryFn: async () => {
+        queryKey: scope(walletKeys.virtualAccount()),
+        queryFn: async ({ signal }) => {
             try {
-                const res = await apiClient.get<ApiResponse<VirtualAccountResponseDto>>("/wallet/virtual-account");
+                const res = await apiClient.get<ApiResponse<VirtualAccountResponseDto>>("/wallet/virtual-account", { signal });
                 return res.data.data;
             } catch (err: any) {
                 if (err.response?.status === 404) return null;
                 throw err;
             }
         },
+        enabled: customerEnabled,
         // No staleTime (matches useWalletBalance): account number/bank name
         // never change, but tier/overBalanceCap do — a deposit landing via
         // webhook, or a tier upgrade, both happen with no direct mutation
@@ -79,6 +86,7 @@ export function useSimulateDeposit() {
  */
 export function useUpgradeTier() {
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     return useMutation<VirtualAccountResponseDto, unknown, { dto: UpgradeTierDto; document?: File }>({
         mutationFn: async ({ dto, document }) => {
@@ -96,7 +104,7 @@ export function useUpgradeTier() {
             return res.data.data;
         },
         onSuccess: (updated) => {
-            queryClient.setQueryData(walletKeys.virtualAccount(), updated);
+            queryClient.setQueryData(scope(walletKeys.virtualAccount()), updated);
         },
     });
 }

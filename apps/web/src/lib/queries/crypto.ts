@@ -6,6 +6,7 @@ import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { walletKeys } from "@/lib/queries/wallet";
+import { useCustomerQueryScope } from "./use-customer-query";
 import {
     ApiResponse,
     CryptoCurrencyDto,
@@ -101,14 +102,15 @@ const AWAITING_CREDIT_POLL_MS = 10_000;
 
 export function useCryptoDepositStatus(paymentId: string | null) {
     const queryClient = useQueryClient();
+    const { scope, customerEnabled } = useCustomerQueryScope();
 
     const query = useQuery<CryptoDepositStatusDto>({
-        queryKey: cryptoKeys.depositStatus(paymentId ?? ""),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<CryptoDepositStatusDto>>(`/crypto/deposits/${paymentId}`);
+        queryKey: scope(cryptoKeys.depositStatus(paymentId ?? "")),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<CryptoDepositStatusDto>>(`/crypto/deposits/${paymentId}`, { signal });
             return res.data.data;
         },
-        enabled: !!paymentId,
+        enabled: customerEnabled && !!paymentId,
         refetchInterval: (q) => {
             const data = q.state.data;
             if (!data?.status) return false;
@@ -140,6 +142,7 @@ export function useCryptoDepositStatus(paymentId: string | null) {
 /** "I have made the deposit": records it, and (when enabled server-side) checks this one payment right away. Seeds the status cache with the answer so the progress screen has data at once. */
 export function useMarkDepositSent() {
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     return useMutation<CryptoDepositStatusDto, Error, { paymentId: string }>({
         mutationFn: async ({ paymentId }) => {
@@ -147,7 +150,7 @@ export function useMarkDepositSent() {
             return res.data.data;
         },
         onSuccess: (data, { paymentId }) => {
-            queryClient.setQueryData(cryptoKeys.depositStatus(paymentId), data);
+            queryClient.setQueryData(scope(cryptoKeys.depositStatus(paymentId)), data);
             queryClient.invalidateQueries({ queryKey: cryptoKeys.activeDeposits() });
         },
     });
@@ -173,10 +176,13 @@ export function useOpenDepositSupport() {
 
 /** The deposits the customer should still be watching — drives the "Deposit in progress" card. Polled gently; empty almost always. */
 export function useActiveCryptoDeposits() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<ActiveCryptoDepositDto[]>({
-        queryKey: cryptoKeys.activeDeposits(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<ActiveCryptoDepositDto[]>>("/crypto/deposits/active");
+        queryKey: scope(cryptoKeys.activeDeposits()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<ActiveCryptoDepositDto[]>>("/crypto/deposits/active", { signal });
             return res.data.data;
         },
         refetchInterval: 10_000,

@@ -6,6 +6,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ApiPaginated, ApiResponse } from "@/lib/types/api";
 import type { GiftCardListingDto, GiftCardOrderResponseDto, GiftCardQuoteResponseDto, GiftCardSubmissionType } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export interface GiftCardEarnings {
     totalNgn: number;
@@ -27,12 +28,15 @@ export const giftCardKeys = {
  * activity.
  */
 export function useGiftCardEarnings() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<GiftCardEarnings>({
-        queryKey: giftCardKeys.earnings(),
-        queryFn: async () => {
+        queryKey: scope(giftCardKeys.earnings()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
             const res = await apiClient.get<ApiResponse<{ totalNgn: string; cardsSold: number }>>(
                 "/giftcards/earnings",
-                { params: { period: "month" } },
+                { params: { period: "month" }, signal },
             );
             return { totalNgn: parseFloat(res.data.data.totalNgn), cardsSold: res.data.data.cardsSold };
         },
@@ -107,13 +111,15 @@ export function useSubmitGiftCard() {
  * (APPROVED/REJECTED) is reached.
  */
 export function useGiftCardOrder(id: string | null) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<GiftCardOrderResponseDto>({
-        queryKey: giftCardKeys.order(id ?? ""),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<GiftCardOrderResponseDto>>(`/giftcards/${id}`);
+        queryKey: scope(giftCardKeys.order(id ?? "")),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<GiftCardOrderResponseDto>>(`/giftcards/${id}`, { signal });
             return res.data.data;
         },
-        enabled: !!id,
+        enabled: customerEnabled && !!id,
         refetchInterval: process.env.NODE_ENV === 'development' ? false : (query) => (query.state.data?.status === "PENDING_REVIEW" ? 5000 : false),
     });
 }
@@ -125,12 +131,15 @@ export function useGiftCardOrder(id: string | null) {
  * /giftcards/history, real API, no mock.
  */
 export function useGiftCardHistory(page = 1, limit = 20) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<ApiPaginated<GiftCardOrderResponseDto>>({
-        queryKey: giftCardKeys.history(page),
-        queryFn: async () => {
+        queryKey: scope(giftCardKeys.history(page)),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
             const res = await apiClient.get<ApiResponse<ApiPaginated<GiftCardOrderResponseDto>>>(
                 "/giftcards/history",
-                { params: { page, limit } },
+                { params: { page, limit }, signal },
             );
             return res.data.data;
         },

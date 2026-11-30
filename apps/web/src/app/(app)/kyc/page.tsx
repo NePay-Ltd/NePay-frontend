@@ -19,6 +19,7 @@ import {
     kycKeys,
 } from "@/lib/queries/kyc";
 import { walletKeys } from "@/lib/queries/wallet";
+import { useCustomerQueryScope } from "@/lib/queries/use-customer-query";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/shared/button";
 import { Field } from "@/components/shared/field";
@@ -447,6 +448,7 @@ export default function KycPage() {
     const { user, markKycVerified } = useAuth();
     const { data: kycStatus, isLoading: statusLoading } = useKycStatus();
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     const [step, setStep] = React.useState<KycStep | null>(null);
     const [rejectionReason, setRejectionReason] = React.useState<string | null>(null);
@@ -527,7 +529,7 @@ export default function KycPage() {
                             onRejected={(reason, requiresAdminReview) => {
                                 setRejectionReason(reason);
                                 if (requiresAdminReview) {
-                                    queryClient.setQueryData(kycKeys.status(), (current: typeof kycStatus) => ({
+                                    queryClient.setQueryData(scope(kycKeys.status()), (current: typeof kycStatus) => ({
                                         verified: current?.verified ?? false,
                                         retryBlockedByReview: true,
                                     }));
