@@ -6,15 +6,17 @@
  * notification reflects a real event (deposit, withdrawal, referral reward,
  * KYC approval, utility purchase, etc.) rather than fabricated mock data.
  *
- * Unread state is managed locally in sessionStorage so it survives page
- * refreshes but resets between sessions — an acceptable trade-off until a
- * real server-side read-tracking endpoint is built.
+ * Unread state is managed in localStorage, namespaced by authenticated user,
+ * so it survives refreshes without leaking read IDs across accounts on a
+ * shared browser — an acceptable trade-off until a real server-side
+ * read-tracking endpoint is built.
  */
 
-import { useInfiniteQuery, useQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { apiClient, hasSession } from "@/lib/api-client";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient, type InfiniteData, type Query } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api-client";
 import { LedgerEntryDto, ApiPaginated, ApiResponse } from "@/lib/types/api";
 import { toast } from "sonner";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,27 +40,151 @@ export interface PaginatedNotifications {
 
 // ─── Local read-state helpers ─────────────────────────────────────────────────
 
-const READ_KEY = "nepay-read-notifs";
+/** Pre-isolation, account-agnostic read state. No current code reads or writes it. */
+export const LEGACY_NOTIFICATION_READ_KEY = "nepay-read-notifs";
 
-function getReadSet(): Set<string> {
+/**
+ * Drops the old globally shared key. It is an exact-key removal, so the
+ * per-user keys (`nepay-read-notifs:<userId>`) are never touched.
+ */
+export function clearLegacyNotificationReadState(): void {
     try {
-        // localStorage, not sessionStorage: a counter that forgets what you have read every time you reopen the site is useless.
-        const raw = localStorage.getItem(READ_KEY);
-        return raw ? new Set(JSON.parse(raw) as string[]) : new Set();
+        localStorage.removeItem(LEGACY_NOTIFICATION_READ_KEY);
     } catch {
-        return new Set();
+        /* storage may be blocked; no legacy state is usable either way */
     }
 }
 
-function saveReadSet(ids: Set<string>) {
+export function notificationReadKey(userId: string | null): string | null {
+    return userId ? `nepay-read-notifs:${userId}` : null;
+}
+
+interface StoredReadState {
+    /** False only when localStorage itself could not be read. */
+    available: boolean;
+    /** Null when this user has no persisted record yet. */
+    raw: string | null;
+}
+
+/** Reads only the namespaced key, after retiring any legacy shared state. */
+function readStoredReadState(userId: string | null): StoredReadState {
+    clearLegacyNotificationReadState();
+    const key = notificationReadKey(userId);
+    if (!key) return { available: false, raw: null };
     try {
-        localStorage.setItem(READ_KEY, JSON.stringify([...ids]));
-    } catch { /* storage full — ignore */ }
+        // localStorage, not sessionStorage: a counter that forgets what you have read every time you reopen the site is useless.
+        return { available: true, raw: localStorage.getItem(key) };
+    } catch {
+        return { available: false, raw: null };
+    }
+}
+
+/**
+ * First visit (or unusable storage) means the current window is already seen.
+ * Only the badge query persists that baseline; the list must not independently
+ * initialize it or show those rows as unread before the seed lands.
+ */
+function readStateForListing(userId: string | null): {
+    state: NotificationReadState;
+    treatAllAsRead: boolean;
+} {
+    const stored = readStoredReadState(userId);
+    return {
+        state: parseNotificationReadState(stored.raw),
+        treatAllAsRead: !stored.available || stored.raw === null,
+    };
+}
+
+export interface NotificationReadState {
+    /** Explicit IDs, including the original array-only format from before the cursor existed. */
+    ids: Set<string>;
+    /** Timestamp cursor: every entry at or before it is read, including pages never loaded in this tab. */
+    readBefore: number | null;
+}
+
+function isTimestamp(value: unknown): value is string {
+    return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+/** Never trust the shape of browser storage: normalize anything usable, ignore everything else. */
+export function parseNotificationReadState(raw: string | null): NotificationReadState {
+    const empty: NotificationReadState = { ids: new Set(), readBefore: null };
+    if (!raw) return empty;
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return empty;
+    }
+
+    // Original format: ["ledger-id", ...]
+    if (Array.isArray(parsed)) {
+        empty.ids = new Set(parsed.filter((id): id is string => typeof id === "string" && id.length > 0));
+        return empty;
+    }
+    if (!parsed || typeof parsed !== "object") return empty;
+
+    const state = parsed as Record<string, unknown>;
+    if (Array.isArray(state.ids)) {
+        empty.ids = new Set(state.ids.filter((id): id is string => typeof id === "string" && id.length > 0));
+    }
+    if (isTimestamp(state.readBefore)) {
+        empty.readBefore = Date.parse(state.readBefore);
+    }
+    return empty;
+}
+
+export function isNotificationRead(
+    entry: Pick<LedgerEntryDto, "id" | "createdAt">,
+    state: NotificationReadState,
+): boolean {
+    if (state.ids.has(entry.id)) return true;
+    const createdAt = Date.parse(entry.createdAt);
+    return state.readBefore !== null && Number.isFinite(createdAt) && createdAt <= state.readBefore;
+}
+
+function getReadState(userId: string | null): NotificationReadState {
+    return parseNotificationReadState(readStoredReadState(userId).raw);
+}
+
+/** Returns false only when persistence actually failed, so the mutation can roll back honestly. */
+function saveReadState(userId: string | null, state: NotificationReadState): boolean {
+    const key = notificationReadKey(userId);
+    if (!key) return false;
+    try {
+        localStorage.setItem(key, JSON.stringify({
+            ids: [...state.ids],
+            readBefore: state.readBefore === null ? null : new Date(state.readBefore).toISOString(),
+        }));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Read-modify-write against the latest stored value so concurrent updates cannot drop IDs. */
+function addReadIds(
+    userId: string | null,
+    ids: readonly string[],
+    readBefore: string | null = null,
+): boolean {
+    const next = getReadState(userId);
+    ids.forEach((id) => next.ids.add(id));
+    if (isTimestamp(readBefore)) {
+        const timestamp = Date.parse(readBefore);
+        if (next.readBefore === null || timestamp > next.readBefore) next.readBefore = timestamp;
+    }
+    return saveReadState(userId, next);
 }
 
 // ─── Ledger → Notification mapper ────────────────────────────────────────────
 
-function ledgerToNotification(entry: LedgerEntryDto, readSet: Set<string>): Notification {
+function ledgerToNotification(
+    entry: LedgerEntryDto,
+    readState: NotificationReadState,
+    treatAllAsRead = false,
+): Notification {
     const desc = entry.description ?? "";
     /** Who sent a deposit / who a transfer went to, when the backend knows. */
     const sender = entry.counterparty?.name?.trim() || null;
@@ -160,8 +286,8 @@ function ledgerToNotification(entry: LedgerEntryDto, readSet: Set<string>): Noti
             body = desc || `${amount} ${entry.direction === "CREDIT" ? "received" : "sent"}.`;
     }
 
-    // Treat anything older than the most recent session's first load as "read"
-    const read = readSet.has(entry.id);
+    // On first visit the badge owns the one-time seed; loaded rows must agree with it.
+    const read = treatAllAsRead || isNotificationRead(entry, readState);
 
     return { id: entry.id, type, title, body, timestamp: entry.createdAt, read };
 }
@@ -174,23 +300,100 @@ export const notificationKeys = {
     unreadCount: () => [...notificationKeys.all, "unreadCount"] as const,
 };
 
+/**
+ * `scope()` appends `["customer", userId]` to the full key, so the scoped
+ * aggregate prefix does not prefix-match the scoped list/count keys. Match the
+ * real shape explicitly instead of changing every Phase 1 query key.
+ */
+function matchesUserNotificationQuery(query: Query, userId: string): boolean {
+    const key = query.queryKey;
+    return key[0] === "notifications"
+        && (key[1] === "list" || key[1] === "unreadCount")
+        && key[2] === "customer"
+        && key[3] === userId;
+}
+
 const LIMIT = 20;
+
+/** How many recent entries the badge looks at. The bell shows "99+" past this, so it never claims a precise number it can't back. */
+export const UNREAD_COUNT_WINDOW = 100;
+
+/**
+ * Cached shape behind the numeric badge. Keeping the IDs and newest timestamp
+ * alongside the count lets Mark All as Read cover exactly the window the badge
+ * counted, without adding a new backend endpoint.
+ */
+export interface UnreadNotificationSnapshot {
+    count: number;
+    ids: string[];
+    latestTimestamp: string | null;
+}
+
+function latestTimestamp(entries: readonly LedgerEntryDto[]): string | null {
+    let latest: string | null = null;
+    for (const entry of entries) {
+        if (isTimestamp(entry.createdAt) && (!latest || Date.parse(entry.createdAt) > Date.parse(latest))) {
+            latest = entry.createdAt;
+        }
+    }
+    return latest;
+}
+
+function unreadSnapshot(
+    entries: readonly LedgerEntryDto[],
+    readState: NotificationReadState,
+): UnreadNotificationSnapshot {
+    return {
+        count: entries.filter((entry) => !isNotificationRead(entry, readState)).length,
+        ids: entries.map((entry) => entry.id),
+        latestTimestamp: latestTimestamp(entries),
+    };
+}
+
+/** Loads the authoritative badge window. Shared by the badge query and Mark All so they cannot drift. */
+async function loadUnreadSnapshot(
+    userId: string | null,
+    signal?: AbortSignal,
+): Promise<UnreadNotificationSnapshot> {
+    const res = await apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>(
+        `/wallet/transactions?page=1&limit=${UNREAD_COUNT_WINDOW}`,
+        { signal },
+    );
+    const items = res.data.data.items;
+    const ids = items.map((entry) => entry.id);
+    const latest = latestTimestamp(items);
+
+    // First time in this browser: treat what is already there as seen.
+    // If storage cannot be read or written at all, keep the previous
+    // fail-safe behaviour of reporting no unread items rather than a
+    // permanent "99+" that can never be cleared.
+    const stored = readStoredReadState(userId);
+    const windowAsSeen: UnreadNotificationSnapshot = { count: 0, ids, latestTimestamp: latest };
+    if (!stored.available) return windowAsSeen;
+    if (stored.raw === null && !addReadIds(userId, ids, latest)) return windowAsSeen;
+
+    return unreadSnapshot(items, getReadState(userId));
+}
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
 export function useNotifications() {
+    const { scope, customerEnabled, userId } = useCustomerQueryScope();
+
     return useInfiniteQuery<PaginatedNotifications>({
-        queryKey: notificationKeys.list(),
-        queryFn: async ({ pageParam }) => {
+        queryKey: scope(notificationKeys.list()),
+        enabled: customerEnabled,
+        queryFn: async ({ pageParam, signal }) => {
             const page = (pageParam as number) ?? 1;
-            const readSet = getReadSet();
+            const { state, treatAllAsRead } = readStateForListing(userId);
 
             const res = await apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>(
-                `/wallet/transactions?page=${page}&limit=${LIMIT}`
+                `/wallet/transactions?page=${page}&limit=${LIMIT}`,
+                { signal },
             );
             const paginated = res.data.data;
 
-            const items = paginated.items.map((entry) => ledgerToNotification(entry, readSet));
+            const items = paginated.items.map((entry) => ledgerToNotification(entry, state, treatAllAsRead));
 
             return {
                 items,
@@ -203,85 +406,100 @@ export function useNotifications() {
     });
 }
 
-/** How many recent entries the badge looks at. The bell shows "99+" past this, so it never claims a precise number it can't back. */
-export const UNREAD_COUNT_WINDOW = 100;
-
 export function useUnreadNotificationCount() {
-    return useQuery<number>({
-        queryKey: notificationKeys.unreadCount(),
-        enabled: hasSession(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>(
-                `/wallet/transactions?page=1&limit=${UNREAD_COUNT_WINDOW}`
-            );
-            const items = res.data.data.items;
+    const { scope, customerEnabled, userId } = useCustomerQueryScope();
 
-            // First time in this browser: nothing has ever been marked read, so everything already in the account
-            // would show as "new" (a "99+" on day one). Treat what is there now as seen; count only what arrives later.
-            let stored: string | null = null;
-            try {
-                stored = localStorage.getItem(READ_KEY);
-            } catch {
-                /* storage blocked: fall through and count nothing rather than a misleading number */
-                return 0;
-            }
-            if (stored === null) {
-                saveReadSet(new Set(items.map((entry) => entry.id)));
-                return 0;
-            }
-
-            const readSet = getReadSet();
-            // Any entry not in the local read set is "unread"
-            return items.filter((entry) => !readSet.has(entry.id)).length;
-        },
+    return useQuery<UnreadNotificationSnapshot, Error, number>({
+        queryKey: scope(notificationKeys.unreadCount()),
+        enabled: customerEnabled,
+        queryFn: ({ signal }) => loadUnreadSnapshot(userId, signal),
+        // Existing consumers still read a plain number; the richer snapshot stays internal to the cache.
+        select: (snapshot) => snapshot.count,
         refetchInterval: process.env.NODE_ENV === 'development' ? false : 60_000, // Poll every minute for new transactions
     });
 }
 
 export function useMarkAllRead() {
     const queryClient = useQueryClient();
+    const { scope, userId } = useCustomerQueryScope();
+
+    const markCachedRowsRead = (listKey: readonly unknown[]) => {
+        const previousList = queryClient.getQueryData<InfiniteData<PaginatedNotifications>>(listKey);
+        if (!previousList) return;
+        queryClient.setQueryData<InfiniteData<PaginatedNotifications>>(listKey, {
+            ...previousList,
+            pages: previousList.pages.map((page) => ({
+                ...page,
+                items: page.items.map((item) => ({ ...item, read: true })),
+            })),
+        });
+    };
 
     return useMutation({
         mutationFn: async () => {
-            // Collect all notification IDs currently in the cache and mark them read locally
-            const cached = queryClient.getQueryData<InfiniteData<PaginatedNotifications>>(notificationKeys.list());
-            if (!cached) return;
+            if (!userId) throw new Error("No active customer.");
 
-            const readSet = getReadSet();
-            cached.pages.forEach((page) => page.items.forEach((n) => readSet.add(n.id)));
-            saveReadSet(readSet);
+            // Always resolve the window at click time. A cached badge snapshot
+            // can be missing or stale; neither may narrow the scope of "all".
+            const snapshot = await loadUnreadSnapshot(userId);
+            const cached = queryClient.getQueryData<InfiniteData<PaginatedNotifications>>(scope(notificationKeys.list()));
+            const ids = [
+                ...snapshot.ids,
+                ...(cached?.pages.flatMap((page) => page.items.map((item) => item.id)) ?? []),
+            ];
+
+            if (!addReadIds(userId, ids, snapshot.latestTimestamp)) {
+                throw new Error("Unable to persist notification read state.");
+            }
+            return snapshot;
         },
         onMutate: async () => {
-            await queryClient.cancelQueries({ queryKey: notificationKeys.all });
+            if (!userId) return undefined;
+            const activeUserId = userId;
+            const matchesUser = (query: Query) => matchesUserNotificationQuery(query, activeUserId);
+            const unreadKey = scope(notificationKeys.unreadCount());
+            const listKey = scope(notificationKeys.list());
 
-            const previousUnreadCount = queryClient.getQueryData<number>(notificationKeys.unreadCount());
-            const previousList = queryClient.getQueryData<InfiniteData<PaginatedNotifications>>(notificationKeys.list());
+            await queryClient.cancelQueries({ predicate: matchesUser });
 
-            queryClient.setQueryData(notificationKeys.unreadCount(), 0);
+            const previousSnapshot = queryClient.getQueryData<UnreadNotificationSnapshot>(unreadKey);
+            const previousList = queryClient.getQueryData<InfiniteData<PaginatedNotifications>>(listKey);
 
-            if (previousList) {
-                queryClient.setQueryData<InfiniteData<PaginatedNotifications>>(notificationKeys.list(), {
-                    ...previousList,
-                    pages: previousList.pages.map((page) => ({
-                        ...page,
-                        items: page.items.map((item) => ({ ...item, read: true })),
-                    })),
+            // Without a snapshot there is nothing honest to optimistically clear.
+            // The mutation will fetch the authoritative window before succeeding.
+            if (previousSnapshot !== undefined) {
+                queryClient.setQueryData<UnreadNotificationSnapshot>(unreadKey, {
+                    ...previousSnapshot,
+                    count: 0,
                 });
+                markCachedRowsRead(listKey);
             }
 
-            return { previousUnreadCount, previousList };
+            return { activeUserId, unreadKey, listKey, previousSnapshot, previousList };
         },
-        onError: (err, _variables, context) => {
-            if (context?.previousUnreadCount !== undefined) {
-                queryClient.setQueryData(notificationKeys.unreadCount(), context.previousUnreadCount);
+        onSuccess: (snapshot, _variables, context) => {
+            if (!context) return;
+            queryClient.setQueryData<UnreadNotificationSnapshot>(context.unreadKey, {
+                ...snapshot,
+                count: 0,
+            });
+            markCachedRowsRead(context.listKey);
+        },
+        onError: (_err, _variables, context) => {
+            if (context?.previousSnapshot !== undefined) {
+                queryClient.setQueryData(context.unreadKey, context.previousSnapshot);
             }
             if (context?.previousList !== undefined) {
-                queryClient.setQueryData(notificationKeys.list(), context.previousList);
+                queryClient.setQueryData(context.listKey, context.previousList);
             }
             toast.error("Failed to mark notifications as read. Please try again.");
         },
-        onSettled: () => {
-            void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+        onSettled: (_data, _error, _variables, context) => {
+            const activeUserId = context?.activeUserId;
+            if (!activeUserId) return;
+            void queryClient.invalidateQueries({
+                predicate: (query) => matchesUserNotificationQuery(query, activeUserId),
+            });
         },
     });
 }
