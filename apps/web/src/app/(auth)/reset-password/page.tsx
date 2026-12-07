@@ -200,10 +200,10 @@ export default function ResetPasswordPage() {
 
                 {password.length > 0 && (
                     <div className="flex gap-4 text-xs">
-                        <span className={hasLength ? "text-green-500" : "text-muted"}>
+                        <span className={hasLength ? "text-green-700" : "text-muted"}>
                             {hasLength ? "✓" : "○"} 8+ characters
                         </span>
-                        <span className={hasNumber ? "text-green-500" : "text-muted"}>
+                        <span className={hasNumber ? "text-green-700" : "text-muted"}>
                             {hasNumber ? "✓" : "○"} Contains a number
                         </span>
                     </div>

@@ -57,42 +57,74 @@
         /* Light Mode Colors */
         --color-white: #ffffff;
         --color-ink: #1A0050;
+        --color-ink-rgb: 26, 0, 80;
         --color-body: #534875;
+        --color-body-rgb: 83, 72, 117;
         --color-muted: #8E82AA;
+        --color-muted-rgb: 142, 130, 170;
         --color-border: #EAE4F7;
+        --color-border-rgb: 234, 228, 247;
         --color-bg: #F7F7F9;
+        --color-bg-rgb: 247, 247, 249;
 
         --color-gray-50: #F9FAFB;
+        --color-gray-50-rgb: 249, 250, 251;
         --color-gray-100: #F3F4F6;
+        --color-gray-100-rgb: 243, 244, 246;
+        --color-violet-50: #F5F3FF;
+        --color-violet-50-rgb: 245, 243, 255;
         --color-violet-950: #170B3B;
+        --color-violet-950-rgb: 23, 11, 59;
 
         /* Marketing Light Mode Colors */
         --marketing-bg: #FFFFFF;
+        --marketing-bg-rgb: 255, 255, 255;
         --marketing-surface: #F6F3FF;
+        --marketing-surface-rgb: 246, 243, 255;
         --marketing-text: #1A0050;
+        --marketing-text-rgb: 26, 0, 80;
         --marketing-secondary: #3D2F6E;
+        --marketing-secondary-rgb: 61, 47, 110;
         --marketing-border: #EAE4F7;
+        --marketing-border-rgb: 234, 228, 247;
+        --marketing-border-alpha: 1;
     }
 
     .dark {
         /* Dark surfaces stay charcoal-plum, with enough separation to read as layers. */
         --color-white: #1B1822;
         --color-ink: #F6F2FC;
+        --color-ink-rgb: 246, 242, 252;
         --color-body: #D7D1DF;
+        --color-body-rgb: 215, 209, 223;
         --color-muted: #B4ADBF;
+        --color-muted-rgb: 180, 173, 191;
         --color-border: #393342;
+        --color-border-rgb: 57, 51, 66;
         --color-bg: #100E14;
-        
+        --color-bg-rgb: 16, 14, 20;
+
         --color-gray-50: #211E28;
+        --color-gray-50-rgb: 33, 30, 40;
         --color-gray-100: #292631;
+        --color-gray-100-rgb: 41, 38, 49;
+        --color-violet-50: #17121F;
+        --color-violet-50-rgb: 23, 18, 31;
         --color-violet-950: #17121F;
+        --color-violet-950-rgb: 23, 18, 31;
 
         /* Marketing Dark Mode Colors */
         --marketing-bg: #09090B;
+        --marketing-bg-rgb: 9, 9, 11;
         --marketing-surface: #18181B;
+        --marketing-surface-rgb: 24, 24, 27;
         --marketing-text: #FAFAFA;
+        --marketing-text-rgb: 250, 250, 250;
         --marketing-secondary: #A1A1AA;
+        --marketing-secondary-rgb: 161, 161, 170;
         --marketing-border: rgba(255, 255, 255, 0.1);
+        --marketing-border-rgb: 255, 255, 255;
+        --marketing-border-alpha: 0.1;
     }
 
     * {
@@ -226,6 +258,8 @@
     :where(.dark) .hover\:text-violet-800:hover { color: #C9B3FF; }
     :where(.dark) .text-violet-900,
     :where(.dark) .hover\:text-violet-900:hover { color: #C9B3FF; }
+    :where(.dark) .text-violet-950,
+    :where(.dark) .hover\:text-violet-950:hover { color: #E9DFFF; }
     :where(.dark) .text-gray-500,
     :where(.dark) .hover\:text-gray-500:hover { color: #9CA3AF; }
     :where(.dark) .text-gray-600,

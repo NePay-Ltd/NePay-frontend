@@ -91,7 +91,7 @@ export default function ForeignAccountsPage() {
     }, [accounts]);
 
     return (
-        <div className="mx-auto max-w-5xl pb-12 md:pb-20 space-y-6 px-6 pt-6">
+        <div className="mx-auto max-w-5xl space-y-6 pt-6 pb-[calc(var(--bottom-nav-height,0px)+env(safe-area-inset-bottom,0px)+24px)] sm:px-6 md:pb-20">
             <div className="mb-2">
                 <h1 className="text-3xl font-black text-ink tracking-tight">Foreign Accounts</h1>
                 <p className="mt-2 text-base font-medium text-muted">
@@ -116,7 +116,7 @@ export default function ForeignAccountsPage() {
                         A 1% fee applies to each converted deposit, plus a flat $2/month maintenance fee per foreign account you hold.
                     </p>
 
-                    <Panel>
+                    <Panel className="p-4 sm:p-5">
                         <PanelBody>
                             <Tabs value={activeCurrency} onValueChange={(v) => setActiveCurrency(v as BridgeCurrency)}>
                                 <TabsList className="w-full grid grid-cols-2">
@@ -154,7 +154,7 @@ export default function ForeignAccountsPage() {
                                     {deposits!.map((deposit) => {
                                         const tag = DEPOSIT_STATUS_TAG[deposit.status] ?? { variant: "neutral" as TagVariant, label: deposit.status };
                                         return (
-                                            <div key={deposit.id} className="flex items-center justify-between gap-3 py-3">
+                                            <div key={deposit.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                                 <div className="min-w-0">
                                                     <p className="text-sm font-bold text-ink">
                                                         {formatByCurrency(deposit.sourceAmount, deposit.sourceCurrency)}
@@ -176,7 +176,7 @@ export default function ForeignAccountsPage() {
                                                         ) : null}
                                                     </p>
                                                 </div>
-                                                <Tag variant={tag.variant}>{tag.label}</Tag>
+                                                <Tag variant={tag.variant} className="self-start whitespace-nowrap sm:self-center">{tag.label}</Tag>
                                             </div>
                                         );
                                     })}
@@ -405,7 +405,7 @@ function CurrencyPanel({ currency, account }: { currency: BridgeCurrency; accoun
     ) as [string, string][];
 
     return (
-        <div className="rounded-xl border border-border bg-gray-50 dark:bg-white/5 p-5 space-y-4">
+        <div className="rounded-xl border border-border bg-gray-50 dark:bg-white/5 p-4 sm:p-5 space-y-4">
             <div className="flex items-center gap-2">
                 <Tag variant="ok" dot>
                     Active
@@ -416,11 +416,17 @@ function CurrencyPanel({ currency, account }: { currency: BridgeCurrency; accoun
             {displayFields.map(([key, value]) => (
                 <div key={key}>
                     <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1.5">{fieldLabels[key]}</p>
-                    <div className="flex items-center justify-between rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2.5">
-                        <span className="font-mono text-sm font-semibold text-ink truncate">{value}</span>
-                        <Button size="sm" variant="quiet" onClick={() => copy(value, fieldLabels[key] ?? key)}>
-                            <Copy className="mr-1.5 h-3.5 w-3.5" />
-                            Copy
+                    <div className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2.5 dark:bg-gray-900">
+                        <span className="min-w-0 flex-1 break-words font-mono text-sm font-semibold text-ink">{value}</span>
+                        <Button
+                            size="icon"
+                            variant="quiet"
+                            className="h-10 w-10 shrink-0 rounded-lg sm:h-9 sm:w-9"
+                            aria-label={`Copy ${fieldLabels[key] ?? key}`}
+                            title={`Copy ${fieldLabels[key] ?? key}`}
+                            onClick={() => copy(value, fieldLabels[key] ?? key)}
+                        >
+                            <Copy />
                         </Button>
                     </div>
                 </div>

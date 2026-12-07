@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/shared/button";
 import { apiClient } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { clearCustomerSessionFlag, readCustomerSessionFlag } from "@/lib/customer-storage";
+import { resolvePinFlagOwner } from "@/lib/pin-identity";
 import type { ApiResponse } from "@/lib/types/api";
 
 export interface AppShellProps {
@@ -35,19 +37,29 @@ export function isProtectedPinRoute(pathname: string) {
     return moneyRoutes.some((route) => pathname === route || pathname.startsWith(route));
 }
 
-function TransactionPinSetupGate() {
+export function TransactionPinSetupGate() {
     const router = useRouter();
     const pathname = usePathname();
     const { user, isLoading } = useAuth();
     const [open, setOpen] = React.useState(false);
 
     React.useEffect(() => {
-        if (isLoading || !user) return;
+        const ownerId = resolvePinFlagOwner(user);
 
-        // Check if we just set the PIN - if so, don't show the dialog
-        const pinJustSet = localStorage.getItem('pinJustSet') === 'true';
-        if (pinJustSet) {
-            localStorage.removeItem('pinJustSet');
+        if (isLoading || (!user && !ownerId)) {
+            setOpen(false);
+            return;
+        }
+
+        // Check if this account just set the PIN - if so, consume the one-shot
+        // flag and don't show the dialog.
+        if (ownerId && readCustomerSessionFlag("pinJustSet", ownerId)) {
+            clearCustomerSessionFlag("pinJustSet", ownerId);
+            setOpen(false);
+            return;
+        }
+
+        if (!user) {
             setOpen(false);
             return;
         }
@@ -63,20 +75,24 @@ function TransactionPinSetupGate() {
             return;
         }
 
+        // No route or identity state should leave a previous dialog visible.
+        setOpen(false);
         let cancelled = false;
 
         const checkPinSetup = async () => {
             try {
                 const res = await apiClient.get<ApiResponse<{ hasTransactionPin?: boolean; pinSet?: boolean }>>("/security/pin-status");
-                const hasPin = res.data.data?.hasTransactionPin ?? res.data.data?.pinSet ?? false;
+                const hasPin = res.data.data?.hasTransactionPin ?? res.data.data?.pinSet;
 
                 if (!cancelled) {
-                    setOpen(!hasPin);
+                    // Only an explicit false means "no PIN"; malformed/unknown
+                    // responses must not open the gate.
+                    setOpen(hasPin === false);
                 }
-            } catch (error: any) {
-                const status = error?.response?.status;
-                if (status === 409 && !cancelled) {
-                    setOpen(true);
+            } catch {
+                // A failed status check is unknown, not proof that setup is due.
+                if (!cancelled) {
+                    setOpen(false);
                 }
             }
         };
@@ -138,18 +154,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NoticeSocketListener />
             <NoticeModal />
 
-            <div className="flex min-h-screen flex-col lg:pl-64">
+            <div className="flex min-h-screen flex-col lg:pl-sidebar">
                 <div className="sticky top-0 z-20">
                     <NoticeTicker />
                     <TopBar />
                 </div>
-                {/* 
-                  Mobile: px-4 horizontal padding, generous bottom padding to clear the floating nav + safe area, pt-5 top breathing room.
-                  Desktop: px-8 generous padding, pb-8 normal.
+                {/*
+                  Reserve space for whichever bottom overlay is present instead of
+                  letting each page hard-code its own clearance. BottomNav reports
+                  its own height; StickyPayBar reports its own (safe-area included).
+                  max() keeps the two mutually exclusive overlays from stacking.
                 */}
-                <main 
-                    className="flex-1 px-4 pt-5 lg:px-8 lg:pb-8 lg:pt-8"
-                    style={{ paddingBottom: "calc(var(--bottom-nav-height, 0px) + env(safe-area-inset-bottom, 0px) + 32px)" }}
+                <main
+                    className="flex-1 px-4 pt-5 lg:px-8 lg:pt-8"
+                    style={{
+                        paddingBottom:
+                            "calc(max(var(--bottom-nav-height, 0px) + env(safe-area-inset-bottom, 0px), var(--sticky-pay-bar-height, 0px)) + 32px)",
+                    }}
                 >
                     <div className="mx-auto max-w-7xl">{children}</div>
                 </main>

@@ -149,7 +149,7 @@ export default function AirtimePage() {
 
     return (
         <>
-            <div className="mx-auto max-w-xl space-y-8 pb-32">
+            <div className="mx-auto max-w-xl space-y-8">
                 {/* Header */}
                 <div className="flex items-center gap-3 px-2 sm:px-0">
                     <button

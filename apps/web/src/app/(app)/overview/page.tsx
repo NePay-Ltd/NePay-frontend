@@ -49,22 +49,36 @@ export default function OverviewPage() {
     // Dismissal is per-tier, not permanent: dismissing the Tier 1 prompt
     // shouldn't silently suppress a genuinely new one once the account
     // reaches Tier 2 — that's a different opportunity, not a repeat of the
-    // same message. A per-viewer preference, so localStorage is the right
-    // home for it, not the backend.
+    // same message. It is per-viewer, so the key carries the authenticated id.
+    const tierBannerKey = user?.id
+        ? `nepay:tier-banner-dismissed-for-tier:${user.id}`
+        : null;
     const [tierBannerDismissedFor, setTierBannerDismissedFor] = React.useState<number | null>(null);
     React.useEffect(() => {
+        // The old shared key belonged to whichever account dismissed last;
+        // never let it suppress another account's banner.
         try {
-            const raw = window.localStorage.getItem("nepay:tier-banner-dismissed-for-tier");
-            if (raw) setTierBannerDismissedFor(Number(raw));
+            window.localStorage.removeItem("nepay:tier-banner-dismissed-for-tier");
+        } catch {
+            /* blocked storage — nothing to retire */
+        }
+        if (!tierBannerKey) {
+            setTierBannerDismissedFor(null);
+            return;
+        }
+        try {
+            const raw = window.localStorage.getItem(tierBannerKey);
+            const value = raw && raw.trim() !== "" ? Number(raw) : NaN;
+            setTierBannerDismissedFor(Number.isFinite(value) ? value : null);
         } catch {
             // Private mode / blocked storage — banner just always shows; not worth failing the page over.
         }
-    }, []);
+    }, [tierBannerKey]);
     const dismissTierBanner = () => {
-        if (!virtualAccount) return;
+        if (!virtualAccount || !tierBannerKey) return;
         setTierBannerDismissedFor(virtualAccount.tier);
         try {
-            window.localStorage.setItem("nepay:tier-banner-dismissed-for-tier", String(virtualAccount.tier));
+            window.localStorage.setItem(tierBannerKey, String(virtualAccount.tier));
         } catch {
             // Best-effort only — see the read side's own note.
         }
@@ -132,7 +146,7 @@ export default function OverviewPage() {
                     <button
                         onClick={dismissTierBanner}
                         aria-label="Dismiss"
-                        className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full text-violet-700/60 hover:bg-violet-100 hover:text-violet-900 transition-colors sm:right-4 sm:top-4"
+                        className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full text-violet-700/60 dark:text-violet-300/70 hover:bg-violet-100 hover:text-violet-900 transition-colors sm:right-4 sm:top-4"
                     >
                         <X className="h-4 w-4" />
                     </button>
@@ -187,17 +201,26 @@ export default function OverviewPage() {
                                     {QUICK_ACTIONS.map((action) => (
                                         <motion.button
                                             key={action.label}
-                                            whileTap={{ scale: 0.95 }}
+                                            initial="rest"
+                                            animate="rest"
+                                            whileTap="tap"
                                             onClick={() => router.push(action.href)}
                                             className={cn(
                                                 "w-full flex flex-col items-center justify-start rounded-2xl p-2 sm:p-4 transition-all",
                                                 action.bg
                                             )}
                                         >
-                                            <div className="flex items-center justify-center w-10 h-10 mb-1 sm:mb-2">
+                                            <motion.div
+                                                variants={{
+                                                    rest: { scale: 1 },
+                                                    tap: { scale: 0.85 },
+                                                }}
+                                                transition={{ type: "spring", stiffness: 500, damping: 24, mass: 0.4 }}
+                                                className="flex items-center justify-center w-10 h-10 mb-1 sm:mb-2"
+                                            >
                                                 <action.icon className={cn("w-6 h-6 sm:w-7 sm:h-7", action.iconColor)} stroke="currentColor" strokeWidth={2} />
-                                            </div>
-                                            <span className="text-[11px] sm:text-[14px] font-bold leading-tight text-ink dark:text-zinc-100 transition-colors duration-200 text-center">{action.label}</span>
+                                            </motion.div>
+                                            <span className="whitespace-nowrap text-[11px] sm:text-[14px] font-bold leading-tight text-ink dark:text-zinc-100 transition-colors duration-200 text-center">{action.label}</span>
                                         </motion.button>
                                     ))}
                                 </>
@@ -210,7 +233,7 @@ export default function OverviewPage() {
                     <ActiveCryptoDeposits />
 
                     {/* ── Banners (staff-managed in the admin panel; draws nothing when there are none) ── */}
-                    <HomeBanners />
+                    {isMounted && <HomeBanners />}
 
                     {/* ── Recent Transactions ─────────────────────────────── */}
                     <Panel className="rounded-3xl" flush>

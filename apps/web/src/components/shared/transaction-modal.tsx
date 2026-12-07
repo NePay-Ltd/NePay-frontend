@@ -204,7 +204,7 @@ export function TransactionModal({
 
                 {state === "success" && (
                     <div className="flex flex-col items-center justify-center space-y-4 py-6 text-center">
-                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-green-500/10 text-green-500">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-green-500/10 text-green-700">
                             <CheckCircle2 className="h-8 w-8" />
                         </div>
                         <div className="text-sm text-body">{successDescription}</div>
@@ -213,7 +213,7 @@ export function TransactionModal({
 
                 {state === "review" && (
                     <div className="flex flex-col items-center justify-center space-y-4 py-6 text-center">
-                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/10 text-amber-500">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/10 text-amber-700">
                             <Clock className="h-8 w-8" />
                         </div>
                         <div className="text-sm text-body">{reviewDescription}</div>
@@ -222,7 +222,7 @@ export function TransactionModal({
 
                 {state === "error" && (
                     <div className="flex flex-col items-center justify-center space-y-4 py-6 text-center">
-                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500/10 text-red-500">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-red-500/10 text-red-600">
                             <AlertCircle className="h-8 w-8" />
                         </div>
                         <div className="text-sm text-body">{errorDescription}</div>

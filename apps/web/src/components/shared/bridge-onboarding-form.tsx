@@ -356,7 +356,7 @@ export function BridgeOnboardingForm({
                         <Field label="Street address">
                             <Input value={form.streetLine1} onChange={(e) => update("streetLine1", e.target.value)} />
                         </Field>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <Field label="City">
                                 <Input value={form.city} onChange={(e) => update("city", e.target.value)} />
                             </Field>

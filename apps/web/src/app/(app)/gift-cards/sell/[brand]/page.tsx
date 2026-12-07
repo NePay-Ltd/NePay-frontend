@@ -204,7 +204,7 @@ export default function SellGiftCardPage({ params }: { params: { brand: string }
                             </div>
                         </div>
                         <div className="text-right">
-                            <div className="font-mono text-xl font-bold text-green-500">
+                            <div className="font-mono text-xl font-bold text-green-700">
                                 {formatNaira(rate)}
                             </div>
                             <p className="text-xs text-muted">per USD</p>
@@ -234,7 +234,7 @@ export default function SellGiftCardPage({ params }: { params: { brand: string }
 
                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between rounded-xl bg-green-50 dark:bg-green-900/20 p-4 gap-1">
                                 <span className="text-sm font-medium text-green-800 dark:text-green-400">Estimated Payout</span>
-                                <span className="font-mono text-xl sm:text-2xl font-bold text-green-600 dark:text-green-400 break-all w-full sm:w-auto sm:text-right">
+                                <span className="font-mono text-xl sm:text-2xl font-bold text-green-700 dark:text-green-400 break-all w-full sm:w-auto sm:text-right">
                                     {formatNaira(payoutNgn)}
                                 </span>
                             </div>

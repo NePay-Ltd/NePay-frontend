@@ -120,7 +120,7 @@ export default function CardPage() {
                                 "h-14 w-full rounded-2xl font-bold text-[13px] sm:text-base shadow-lg transition-all duration-300",
                                 isWaitlisted 
                                     ? "bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400 shadow-none ring-1 ring-inset ring-green-500/20" 
-                                    : "bg-ink text-white hover:bg-gray-800 dark:bg-white dark:text-ink shadow-black/10 hover:-translate-y-0.5"
+                                    : "bg-ink text-white hover:bg-gray-800 dark:bg-trueWhite dark:text-trueInk dark:hover:bg-trueWhite/90 shadow-black/10 hover:-translate-y-0.5"
                             )}
                             onClick={() => joinWaitlist()}
                             disabled={isWaitlisted || isWaitlisting}
