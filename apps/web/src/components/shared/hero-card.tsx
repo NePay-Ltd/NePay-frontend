@@ -9,8 +9,16 @@ import { formatByCurrency } from "@/lib/format";
 import { useUiStore } from "@/lib/stores/ui-store";
 
 export interface HeroCardProps {
-    /** The real NGN balance — always the wallet's actual settlement figure. */
+    /** The headline NGN balance — the wallet's real settlement figure, unless a display override is active (see `realBalance`). */
     balance: number;
+    /**
+     * The genuine balance, ignoring any display override — identical to
+     * `balance` for every account except the rare one with a cosmetic
+     * FounderVanityBalance override enabled. Press-and-hold the headline
+     * figure briefly reveals this instead, so an overridden account can
+     * still check its real balance without disabling the override first.
+     */
+    realBalance: number;
     /** null when the backend has no real rate to convert with — rendered as a quiet placeholder, never a fabricated figure. */
     balanceUsd: number | null;
     /** The account's currently preferred display currency — decides which figure below renders as the headline vs. the subscript. */
@@ -32,6 +40,7 @@ export interface HeroCardProps {
  */
 export function HeroCard({
     balance,
+    realBalance,
     balanceUsd,
     preferredCurrency,
     preferredCurrencyEquivalent,
@@ -41,6 +50,27 @@ export function HeroCard({
     const masked = useUiStore((s) => s.masked);
     const toggleMasked = useUiStore((s) => s.toggleMasked);
     const router = useRouter();
+
+    // Only ever true for the rare account with a display override enabled —
+    // for everyone else balance === realBalance and this is a harmless
+    // no-op reveal of the same figure.
+    const [revealingReal, setRevealingReal] = React.useState(false);
+    const revealTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    React.useEffect(() => {
+        return () => {
+            if (revealTimer.current) clearTimeout(revealTimer.current);
+        };
+    }, []);
+
+    const startReveal = () => {
+        if (revealTimer.current) clearTimeout(revealTimer.current);
+        revealTimer.current = setTimeout(() => setRevealingReal(true), 500);
+    };
+    const endReveal = () => {
+        if (revealTimer.current) clearTimeout(revealTimer.current);
+        setRevealingReal(false);
+    };
 
     // preferredCurrency === NGN, OR no real rate exists yet to convert into a
     // non-NGN preference, OR preferredCurrency itself is missing/malformed
@@ -94,9 +124,20 @@ export function HeroCard({
                         </button>
                     </div>
 
-                    {/* Balance figure — headline always matches preferredCurrency */}
-                    <p className="mt-2 font-sans tabular-nums tracking-tighter text-[40px] leading-none font-extrabold lg:text-[56px]">
-                        {masked ? "******" : formatByCurrency(primaryAmount, primaryCurrency)}
+                    {/* Balance figure — headline always matches preferredCurrency. Press-and-hold reveals realBalance — a no-op for every account without a display override. */}
+                    <p
+                        className="mt-2 w-fit font-sans tabular-nums tracking-tighter text-[40px] leading-none font-extrabold lg:text-[56px] select-none"
+                        onMouseDown={startReveal}
+                        onMouseUp={endReveal}
+                        onMouseLeave={endReveal}
+                        onTouchStart={startReveal}
+                        onTouchEnd={endReveal}
+                    >
+                        {masked
+                            ? "******"
+                            : revealingReal
+                                ? formatByCurrency(realBalance, "NGN")
+                                : formatByCurrency(primaryAmount, primaryCurrency)}
                     </p>
 
                     {/* The other currency, as the quieter subscript */}
@@ -104,9 +145,11 @@ export function HeroCard({
                         <p>
                             {masked
                                 ? "***"
-                                : secondaryAmount !== null
-                                    ? formatByCurrency(secondaryAmount, secondaryCurrency)
-                                    : `${secondaryCurrency} rate unavailable`}
+                                : revealingReal
+                                    ? "Real balance"
+                                    : secondaryAmount !== null
+                                        ? formatByCurrency(secondaryAmount, secondaryCurrency)
+                                        : `${secondaryCurrency} rate unavailable`}
                         </p>
                     </div>
 

@@ -211,6 +211,20 @@ export function moneyRows(o: {
     return compact(rows);
 }
 
+/** Money in: the credit as posted, less the fee taken from it - what actually landed. */
+export function netCredit(amount: number, fee: number | null | undefined): number {
+    return Math.round((amount - (fee && fee > 0 ? fee : 0)) * 100) / 100;
+}
+
+/** The closing rows of a credit that had a fee taken from it. */
+function creditRows(amount: number, fee: number, currency: CurrencyCode): ReceiptRow[] {
+    return compact([
+        row("Amount sent", formatMoney(amount, currency)),
+        row("Fee", formatMoney(fee, currency)),
+        row("Total credited", formatMoney(netCredit(amount, fee), currency), { emphasis: "total" }),
+    ]);
+}
+
 // ─── Status, copy and per type text ───────────────────────────────────────────────────────
 
 const STATUS_LABEL: Record<ReceiptTone, string> = { success: "Successful", pending: "Pending", failed: "Failed" };
@@ -490,8 +504,10 @@ function buildTransfer(i: TransferInput): ReceiptConfig {
 
 function buildDeposit(i: DepositInput): ReceiptConfig {
     const sender = titleCase(i.senderName);
+    const fee = i.fee && i.fee > 0 ? i.fee : 0;
 
-    return shell(i, {
+    // The hero is what landed in the wallet.
+    return shell({ ...i, amount: netCredit(i.amount, fee) }, {
         kind: "DEPOSIT",
         headerLabel: "Deposit receipt",
         heroLine: sender ? `Received from ${sender}` : "Received into your NePay wallet",
@@ -501,7 +517,7 @@ function buildDeposit(i: DepositInput): ReceiptConfig {
             row("Account number", i.senderAccount, { mono: true }),
             row("Narration", i.narration),
             row("Credited to", [titleCase(i.recipientName), i.recipientBankName, i.recipientAccount].filter(present).join(" · ") || "NePay Naira wallet"),
-            ...(i.fee && i.fee > 0 ? moneyRows({ currency: "NGN", amountLabel: "Amount", paid: i.amount, fee: i.fee, totalLabel: "Total credited" }) : []),
+            ...(fee ? creditRows(i.amount, fee, "NGN") : []),
         ]),
         references: compact<ReceiptReference>([
             present(i.id) ? { label: "Transaction ID", value: i.id, long: true } : null,
@@ -683,6 +699,12 @@ function buildForeignDeposit(i: ForeignDepositInput): ReceiptConfig {
     const cur = i.foreignCurrency;
     const sender = titleCase(i.senderName);
     const to = `NePay ${cur} account`;
+    // A caller either states the conversion fee itself (and `creditedNgn` is already net), or passes the naira
+    // credit as posted with `fee`, and the net figure is worked out here.
+    const taken = (i.conversionFeeNgn === null || i.conversionFeeNgn === undefined) && i.fee && i.fee > 0 && i.creditedNgn ? i.fee : 0;
+    const convertedNgn = taken ? i.creditedNgn : i.convertedNgn;
+    const conversionFeeNgn = taken ? taken : i.conversionFeeNgn;
+    const creditedNgn = taken ? netCredit(i.creditedNgn!, taken) : i.creditedNgn;
 
     // `amount` is in the foreign currency ($1.00 sent), so the big figure is printed in it too, not in naira.
     return shell({ ...i, currency: cur }, {
@@ -698,9 +720,9 @@ function buildForeignDeposit(i: ForeignDepositInput): ReceiptConfig {
             row("Transfer method", i.paymentMethod),
             row("Amount sent", formatMoney(i.amount, cur)),
             row("Exchange rate", i.rate ? `1 ${cur} = ${formatMoney(i.rate, "NGN")}` : null),
-            row("Converted to", i.convertedNgn ? formatMoney(i.convertedNgn, "NGN") : null),
-            row("Conversion fee", i.conversionFeeNgn !== null && i.conversionFeeNgn !== undefined ? formatMoney(i.conversionFeeNgn, "NGN") : null),
-            row("Amount credited", i.creditedNgn ? formatMoney(i.creditedNgn, "NGN") : null, { emphasis: "total" }),
+            row("Converted to", convertedNgn ? formatMoney(convertedNgn, "NGN") : null),
+            row("Conversion fee", conversionFeeNgn !== null && conversionFeeNgn !== undefined ? formatMoney(conversionFeeNgn, "NGN") : null),
+            row("Amount credited", creditedNgn ? formatMoney(creditedNgn, "NGN") : null, { emphasis: "total" }),
         ]),
         references: compact<ReceiptReference>([present(i.senderReference) ? { label: "Sender reference", value: i.senderReference.trim(), long: true } : null]),
         signOff: { lead: "Get paid ", accent: "from anywhere." },
@@ -742,14 +764,17 @@ function buildFlight(i: FlightInput): ReceiptConfig {
 function buildGeneric(i: GenericInput): ReceiptConfig {
     const showDescription = present(i.description) && i.description.trim().toLowerCase() !== i.typeLabel.trim().toLowerCase();
 
-    return shell(i, {
+    const fee = i.fee && i.fee > 0 ? i.fee : 0;
+    const currency = i.currency ?? "NGN";
+
+    return shell(i.credit ? { ...i, amount: netCredit(i.amount, fee) } : i, {
         kind: "GENERIC",
         headerLabel: "Transaction receipt",
         heroLine: i.typeLabel,
         rows: compact([
             row("Type", i.typeLabel),
             row("Details", showDescription ? i.description : null),
-            ...(i.fee && i.fee > 0 ? moneyRows({ currency: i.currency ?? "NGN", amountLabel: "Amount", paid: i.amount, fee: i.fee, totalLabel: i.credit ? "Total credited" : "Total debited" }) : []),
+            ...(!fee ? [] : i.credit ? creditRows(i.amount, fee, currency) : moneyRows({ currency, amountLabel: "Amount", paid: i.amount, fee, totalLabel: "Total debited" })),
         ]),
         helpLine: help("Questions about this transaction?", email(i)),
     });
@@ -772,7 +797,15 @@ export function shareable<T extends ReceiptInput>(input: T): T {
         out.discount = null;
     }
 
+    // Hiding the fee must not turn money in back into the gross figure: what is shown is what landed.
+    if (input.kind === "DEPOSIT" || (input.kind === "GENERIC" && input.credit)) {
+        out.amount = netCredit(input.amount, input.fee);
+    }
+
     if (input.kind === "FOREIGN_DEPOSIT") {
+        if ((input.conversionFeeNgn === null || input.conversionFeeNgn === undefined) && input.creditedNgn) {
+            out.creditedNgn = netCredit(input.creditedNgn, input.fee);
+        }
         // The gross figure beside the net one would give the fee away.
         out.conversionFeeNgn = null;
         out.convertedNgn = null;

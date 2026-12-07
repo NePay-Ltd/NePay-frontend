@@ -164,6 +164,7 @@ export default function OverviewPage() {
                     ) : (
                         <HeroCard
                             balance={summary.balance}
+                            realBalance={summary.realBalance}
                             balanceUsd={summary.balanceUsd}
                             preferredCurrency={summary.preferredCurrency}
                             preferredCurrencyEquivalent={summary.preferredCurrencyEquivalent}

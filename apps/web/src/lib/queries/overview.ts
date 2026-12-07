@@ -10,6 +10,8 @@ import { mapLedgerToTransaction } from "./transactions";
 
 export interface OverviewSummary {
     balance: number;
+    /** The real balance, ignoring any display override - identical to `balance` except for the rare account with one enabled. See the backend's FounderVanityBalance. */
+    realBalance: number;
     balanceUsd: number | null;
     preferredCurrency: string;
     preferredCurrencyEquivalent: number | null;
@@ -48,6 +50,7 @@ export function useOverviewSummary() {
             ]);
 
             const balance = parseFloat(balanceRes.data.data.availableBalance);
+            const realBalance = parseFloat(balanceRes.data.data.realAvailableBalance);
 
             // From the backend's own usdEquivalent (WalletService.getUsdEquivalent) â€”
             // converted using the admin's real, current USDâ†’NGN rate, not a
@@ -60,6 +63,7 @@ export function useOverviewSummary() {
 
             return {
                 balance,
+                realBalance,
                 balanceUsd,
                 // `?? "NGN"` guards against an older backend response that
                 // predates this field entirely (undefined, not null) â€” the
