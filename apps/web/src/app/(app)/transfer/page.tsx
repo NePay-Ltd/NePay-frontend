@@ -11,6 +11,8 @@ import { ChevronRight, ChevronsUpDown, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/cn";
+import { getTokens } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 import { formatNaira } from "@/lib/format";
 import { overviewKeys, useOverviewSummary } from "@/lib/queries/overview";
 import { walletKeys } from "@/lib/queries/wallet";
@@ -66,6 +68,8 @@ function cleanNarrationInput(value: string): string {
 
 export default function TransferPage() {
     const router = useRouter();
+    const { user } = useAuth();
+    const repeatOwnerId = user?.id ?? null;
 
     // Naira vs Abroad — an orthogonal tab, not a replacement for anything
     // below. Can arrive pre-set from Foreign Accounts' "Send money abroad"
@@ -252,13 +256,49 @@ export default function TransferPage() {
     // "Repeat transfer" from a receipt (/transfer?repeat=<ledger entry id>): fill in the same bank, account and exact
     // amount. The account is still looked up afresh by the effect above, and the amount stays an ordinary field.
     const [repeatNote, setRepeatNote] = React.useState(false);
+
+    // A repeat prefill belongs to the account that requested it. When that
+    // identity changes, reset every local value that could otherwise be sent
+    // under the new account. The ref keeps the first render untouched.
+    const formOwnerRef = React.useRef(repeatOwnerId);
+    React.useEffect(() => {
+        if (formOwnerRef.current === repeatOwnerId) return;
+        formOwnerRef.current = repeatOwnerId;
+
+        setBankCode("");
+        setBankName("");
+        setAccountNumber("");
+        setResolvedName("");
+        setNarration("");
+        setSaveAccount(true);
+        setRepeatNote(false);
+        form.reset({ amount: 0 });
+        setResolutionToken(null);
+        setTxId(null);
+        setTxState("confirm");
+        setModalOpen(false);
+        setAccountToRemove(null);
+        setBankPickerOpen(false);
+        setBankSearchQuery("");
+    }, [repeatOwnerId, form]);
+
     React.useEffect(() => {
         const repeatId = new URLSearchParams(window.location.search).get("repeat");
-        if (!repeatId) return;
+        // A repeat-transfer lookup is customer data: wait for an authenticated
+        // identity and abort it if that identity changes before the response.
+        if (!repeatId || !repeatOwnerId) return;
+
+        const controller = new AbortController();
         let cancelled = false;
-        fetchRepeatTransfer(repeatId)
+        fetchRepeatTransfer(repeatId, { signal: controller.signal, expectedUserId: repeatOwnerId })
             .then((r) => {
-                if (cancelled) return;
+                // getTokens() is updated synchronously on login/logout/refresh,
+                // so this also covers the window before React runs the cleanup.
+                if (
+                    cancelled ||
+                    controller.signal.aborted ||
+                    getTokens()?.user.id !== repeatOwnerId
+                ) return;
                 setBankCode(r.bankCode);
                 setBankName(r.bankName ?? "");
                 setAccountNumber(r.accountNumber);
@@ -267,12 +307,21 @@ export default function TransferPage() {
                 setRepeatNote(true);
             })
             .catch(() => {
-                if (!cancelled) toast.error("Couldn't load that transfer. Please fill in the details.");
+                // A request aborted by an identity switch is not a failed
+                // transfer for the new account; do not show a misleading toast.
+                if (
+                    !cancelled &&
+                    !controller.signal.aborted &&
+                    getTokens()?.user.id === repeatOwnerId
+                ) {
+                    toast.error("Couldn't load that transfer. Please fill in the details.");
+                }
             });
         return () => {
             cancelled = true;
+            controller.abort();
         };
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [repeatOwnerId, form]); // eslint-disable-line react-hooks/exhaustive-deps
 
         const confirmRemoveSavedAccount = () => {
         if (!accountToRemove) return;

@@ -5,6 +5,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ApiResponse } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export interface Airport {
     code: string;
@@ -67,10 +68,13 @@ export const flightKeys = {
 };
 
 export function useRecentSearches() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<RecentSearch[]>({
-        queryKey: flightKeys.recentSearches(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<RecentSearch[]>>("/flights/recent-searches");
+        queryKey: scope(flightKeys.recentSearches()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<RecentSearch[]>>("/flights/recent-searches", { signal });
             return res.data.data;
         },
     });
@@ -107,13 +111,15 @@ export function useBookFlight() {
 }
 
 export function useFlightBookingStatus(bookingId: string | null) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<FlightBookingResponse>({
-        queryKey: flightKeys.bookingStatus(bookingId!),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<FlightBookingResponse>>(`/flights/booking/${bookingId}`);
+        queryKey: scope(flightKeys.bookingStatus(bookingId!)),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<FlightBookingResponse>>(`/flights/booking/${bookingId}`, { signal });
             return res.data.data;
         },
-        enabled: !!bookingId,
+        enabled: customerEnabled && !!bookingId,
         refetchInterval: process.env.NODE_ENV === 'development' ? false : (query) => {
             const status = query.state.data?.status;
             if (status === "CONFIRMED" || status === "FAILED") {

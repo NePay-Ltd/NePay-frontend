@@ -127,6 +127,8 @@ export interface WalletBalanceDto {
     walletId: string;
     displayCurrency: Currency;
     availableBalance: string;
+    /** The real balance, ignoring any display override — identical to availableBalance except for the rare account with one enabled. See the backend's FounderVanityBalance. */
+    realAvailableBalance: string;
     pendingBalance: string;
     /** availableBalance converted to USD for display, using the admin's real current rate — null when no real rate is available (never a fabricated figure). */
     usdEquivalent: string | null;

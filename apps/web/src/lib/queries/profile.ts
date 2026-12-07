@@ -7,6 +7,7 @@ import { apiClient } from "@/lib/api-client";
 import { UserResponseDto, ApiResponse, Currency } from "@/lib/types/api";
 import { toast } from "sonner";
 import { overviewKeys } from "./overview";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export const profileKeys = {
     all: ["profile"] as const,
@@ -14,17 +15,21 @@ export const profileKeys = {
 };
 
 export function useProfile() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<UserResponseDto>({
-        queryKey: profileKeys.detail(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<UserResponseDto>>("/users/me");
+        queryKey: scope(profileKeys.detail()),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<UserResponseDto>>("/users/me", { signal });
             return res.data.data;
         },
+        enabled: customerEnabled,
     });
 }
 
 export function useUpdateProfile() {
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     return useMutation({
         mutationFn: async (data: { firstName?: string; lastName?: string; phoneNumber?: string; emailReceipts?: boolean }) => {
@@ -32,7 +37,7 @@ export function useUpdateProfile() {
             return res.data.data;
         },
         onSuccess: (newProfile) => {
-            queryClient.setQueryData(profileKeys.detail(), newProfile);
+            queryClient.setQueryData(scope(profileKeys.detail()), newProfile);
             toast.success("Profile updated successfully");
         },
         onError: (err: any) => {
@@ -44,6 +49,7 @@ export function useUpdateProfile() {
 
 export function useUpdateAvatar() {
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     return useMutation({
         mutationFn: async (file: File) => {
@@ -58,7 +64,7 @@ export function useUpdateAvatar() {
             return res.data.data;
         },
         onSuccess: (newProfile) => {
-            queryClient.setQueryData(profileKeys.detail(), newProfile);
+            queryClient.setQueryData(scope(profileKeys.detail()), newProfile);
             toast.success("Profile picture updated");
         },
         onError: (err: any) => {
@@ -79,6 +85,7 @@ export function useUpdateAvatar() {
  */
 export function useUpdatePreferredCurrency() {
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     return useMutation({
         mutationFn: async (preferredCurrency: Extract<Currency, "NGN" | "USD">) => {
@@ -89,11 +96,11 @@ export function useUpdatePreferredCurrency() {
             return res.data.data;
         },
         onSuccess: (updatedProfile) => {
-            queryClient.setQueryData(profileKeys.detail(), updatedProfile);
+            queryClient.setQueryData(scope(profileKeys.detail()), updatedProfile);
             // The balance card's headline/subscript flip depends on this —
             // without invalidating it, the change wouldn't show up until
             // the next unrelated refetch.
-            queryClient.invalidateQueries({ queryKey: overviewKeys.summary() });
+            queryClient.invalidateQueries({ queryKey: scope(overviewKeys.summary()) });
             toast.success("Display currency updated");
         },
         onError: (err: any) => {
