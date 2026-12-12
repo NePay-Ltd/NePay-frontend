@@ -227,6 +227,17 @@ export interface CryptoCurrencyDto {
     requiresExtraId: boolean; // true for memo/tag-based coins (XRP, XLM, ...)
     recommended: boolean; // true for exactly one network per coin group — the lowest-fee/fastest one, among curated variants only
     curated: boolean; // true when name/requiresExtraId are real, reviewed metadata rather than a generic fallback (raw ticker). iconUrl is derived for every coin regardless of curated.
+
+    /** Admin-configured minimum deposit for this coin in USD. Null when not set. */
+    minDepositUsd?: string | number | null;
+    /** True when deposits land on a permanent, reusable address (SHKeeper) rather than a per-session invoice (NOWPayments). */
+    isPermanentAddress?: boolean;
+    /** Admin-configured deposit fee percent (e.g. 0.5 = 0.5%). */
+    depositFeePercent?: string | number | null;
+    /** Admin-configured fixed NGN fee per deposit. */
+    depositFeeFixedNgn?: string | number | null;
+    /** Optional cap on the total deposit fee in NGN. */
+    depositFeeCapNgn?: string | number | null;
 }
 
 export interface CryptoPricesDto {

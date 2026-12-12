@@ -308,28 +308,46 @@ export function DepositDetailView({ assetCode, onBack, onOpenCalculator, isMobil
                             </div>
                         )}
 
-                        {depositData?.expiresAt && !addressExpired && remainingMs !== null ? (
+                        {/* Permanent address banner (SHKeeper) vs countdown timer (NOWPayments). */}
+                        {selectedCurrency?.isPermanentAddress || !depositData?.expiresAt ? (
+                            <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-ink bg-blue-50 dark:bg-blue-900/10 py-2 px-4 rounded-full border border-blue-100 dark:border-blue-900/30">
+                                <Wallet className="h-4 w-4" />
+                                <span>
+                                    Permanent deposit address — this address belongs to your account and never expires. Reuse it anytime.
+                                </span>
+                            </div>
+                        ) : !addressExpired && remainingMs !== null ? (
                             <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-muted bg-gray-50 dark:bg-white/5 py-2 px-4 rounded-full">
                                 <Clock className="h-4 w-4" />
                                 Address valid for {formatCountdown(remainingMs)}
                             </div>
                         ) : null}
 
-                        {/* Stats Row — inside the card, directly under the address and countdown, so the minimum and fee terms are seen without scrolling past the whole card. */}
+                        {/* Stats Row — inside the card, directly under the address banner/countdown, so the minimum and fee terms are seen without scrolling past the whole card. */}
                         <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full mt-4">
                             <div className="rounded-2xl bg-gray-50 dark:bg-white/5 border border-border p-2 sm:p-4 text-center">
                                 <span className="block text-[9px] sm:text-[11px] font-bold text-muted uppercase tracking-tight sm:tracking-widest mb-1">Min Deposit</span>
-                                <span className="text-xs sm:text-sm font-black text-ink">{displayMinAmountLoading ? "..." : (minimumDisplayValue ?? "—")}</span>
+                                <span className="text-xs sm:text-sm font-black text-ink">
+                                    {selectedCurrency?.isPermanentAddress && selectedCurrency?.minDepositUsd != null
+                                        ? `$${selectedCurrency.minDepositUsd}`
+                                        : displayMinAmountLoading ? "..." : (minimumDisplayValue ?? "—")}
+                                </span>
                             </div>
                             <div className="rounded-2xl bg-gray-50 dark:bg-white/5 border border-border p-2 sm:p-4 text-center">
-                                <span className="block text-[9px] sm:text-[11px] font-bold text-muted uppercase tracking-tight sm:tracking-widest mb-1">{feesDeducted ? "Fees" : "Network Fee"}</span>
-                                {feeEstimate === undefined ? (
-                                    <span className="text-xs sm:text-sm font-black text-ink">—</span>
-                                ) : feesDeducted ? (
-                                    <span className="text-xs sm:text-sm font-black text-ink">Deducted</span>
-                                ) : (
-                                    <span className="text-xs sm:text-sm font-black text-green-600 dark:text-green-400">Free</span>
-                                )}
+                                <span className="block text-[9px] sm:text-[11px] font-bold text-muted uppercase tracking-tight sm:tracking-widest mb-1">Deposit Fee</span>
+                                <span className="text-xs sm:text-sm font-black text-ink">
+                                    {selectedCurrency?.isPermanentAddress
+                                        ? (() => {
+                                              const pct = Number(selectedCurrency.depositFeePercent ?? 0);
+                                              const fixed = Number(selectedCurrency.depositFeeFixedNgn ?? 0);
+                                              if (pct === 0 && fixed === 0) return "0% deposit fee";
+                                              const parts: string[] = [];
+                                              if (pct > 0) parts.push(`${pct}%`);
+                                              if (fixed > 0) parts.push(`₦${fixed}`);
+                                              return parts.join(" + ");
+                                          })()
+                                        : feeEstimate === undefined ? "—" : feesDeducted ? "Deducted" : "Free"}
+                                </span>
                             </div>
                             <div className="rounded-2xl bg-gray-50 dark:bg-white/5 border border-border p-2 sm:p-4 text-center">
                                 <span className="block text-[9px] sm:text-[11px] font-bold text-muted uppercase tracking-tight sm:tracking-widest mb-1">Deposit Limit</span>
