@@ -46,3 +46,16 @@ export function CurrencyAvatar({ currency, className }: { currency: Pick<CryptoC
         </span>
     );
 }
+
+const TOKEN_NETWORKS: Record<string, string> = {
+    ERC20: "Ethereum (ERC20)",
+    BEP20: "BNB Smart Chain (BEP20)",
+    TRC20: "Tron (TRC20)",
+};
+
+/** The network a customer has to pick in their own wallet, in words they will see there. */
+export function networkLabel(currency: Pick<CryptoCurrencyDto, "network" | "name" | "coin">): string {
+    if (currency.network) return TOKEN_NETWORKS[currency.network.toUpperCase()] ?? currency.network;
+    if (currency.coin === "BNB") return TOKEN_NETWORKS.BEP20!;
+    return currency.name ?? currency.coin;
+}

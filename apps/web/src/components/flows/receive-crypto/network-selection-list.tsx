@@ -2,10 +2,9 @@
 
 import * as React from "react";
 import { IconArrowLeft as ArrowLeft, IconChevronRight as ChevronRight } from "@/components/icons";
-import { Loader2 } from "lucide-react";;
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { CoinGroup, CurrencyAvatar } from "./shared";
-import { isHighFeeNetwork } from "./high-fee-notice";
+import { CoinGroup, CurrencyAvatar, networkLabel } from "./shared";
 
 interface NetworkSelectionListProps {
     coinGroup: CoinGroup | null;
@@ -17,67 +16,44 @@ interface NetworkSelectionListProps {
 export function NetworkSelectionList({ coinGroup, onSelectNetwork, onBack, isMobile = false }: NetworkSelectionListProps) {
     if (!coinGroup) {
         return (
-            <div className="flex flex-col items-center justify-center p-12 h-full">
-                <Loader2 className="h-8 w-8 animate-spin text-violet-600 mb-4" />
-                <p className="text-sm text-muted">Loading networks...</p>
+            <div className="flex h-full flex-col items-center justify-center p-12">
+                <Loader2 className="h-6 w-6 animate-spin text-violet-600" />
             </div>
         );
     }
 
-    const coinName = coinGroup.representative.name ?? coinGroup.coin;
-
     return (
-        <div className={cn("mx-auto w-full", isMobile ? "w-full pt-4" : "flex flex-col h-full")}>
-            {/* Header */}
-            <div className={cn("flex items-center gap-3 sm:gap-4 mb-6 sm:mb-8", !isMobile && "px-6 pt-6")}>
+        <div className={cn("mx-auto w-full", isMobile ? "pt-4" : "flex h-full flex-col")}>
+            <div className={cn("mb-5 flex items-center gap-3", !isMobile && "px-6 pt-6")}>
                 <button
                     onClick={onBack}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white dark:bg-white/5 border border-border text-ink hover:bg-gray-50 dark:hover:bg-white/10 transition-colors"
+                    aria-label="Back"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-white text-ink transition-colors hover:bg-gray-50 dark:bg-white/5 dark:hover:bg-white/10"
                 >
                     <ArrowLeft className="h-5 w-5" />
                 </button>
-                <CurrencyAvatar currency={coinGroup.representative} className="h-10 w-10 text-base shadow-sm shrink-0" />
+                <CurrencyAvatar currency={coinGroup.representative} className="h-10 w-10 shrink-0 text-base" />
                 <div className="min-w-0 flex-1">
-                    <h1 className={cn("font-black text-ink tracking-tight truncate", isMobile ? "text-base sm:text-lg" : "text-base")}>Receive {coinName}</h1>
-                    <p className="text-xs sm:text-sm font-medium text-muted truncate">Choose the network to deposit on</p>
+                    <h1 className="truncate text-xl font-bold tracking-tight text-ink">{coinGroup.coin}</h1>
+                    <p className="truncate text-sm font-medium text-muted">Choose the network you will send on</p>
                 </div>
             </div>
 
-            {/* List */}
             <div className={cn("flex-1", !isMobile && "overflow-y-auto px-6 pb-6")}>
-                <div className="space-y-3">
+                <div className="divide-y divide-border overflow-hidden rounded-3xl border border-border bg-white dark:bg-white/5">
                     {coinGroup.variants.map((currency) => (
                         <button
                             key={currency.code}
                             onClick={() => onSelectNetwork(currency.code)}
-                            className="w-full flex items-center justify-between gap-2 p-3 sm:p-4 rounded-2xl bg-white dark:bg-white/5 border border-border hover:border-violet-400 hover:shadow-md dark:hover:bg-white/10 transition-all group/item text-left"
+                            className="flex w-full items-center gap-3 px-4 py-4 text-left transition-colors hover:bg-violet-50/60 focus-visible:bg-violet-50 focus-visible:outline-none dark:hover:bg-white/5"
                         >
-                            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                                <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-full bg-violet-50 flex items-center justify-center font-bold text-violet-700 text-lg shadow-sm shrink-0 border border-violet-100">
-                                    {currency.network?.[0]?.toUpperCase() ?? "N"}
-                                </div>
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <span className="text-base font-bold text-ink truncate">
-                                            {currency.network ?? "Mainnet"}
-                                        </span>
-                                        {currency.recommended && (
-                                            <span className="shrink-0 text-[10px] font-black bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                                                Recommended
-                                            </span>
-                                        )}
-                                    </div>
-                                    <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mt-1 truncate">
-                                        {currency.code}
-                                    </span>
-                                    {isHighFeeNetwork(currency.network) && (
-                                        <span className="block mt-1 text-xs font-bold text-amber-700 dark:text-amber-400">
-                                            High fees, paid out of your deposit
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                            <ChevronRight className="h-5 w-5 shrink-0 text-muted group-hover/item:text-violet-600 transition-colors" />
+                            <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-ink">{networkLabel(currency)}</span>
+                            {currency.recommended && (
+                                <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-bold text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
+                                    Recommended
+                                </span>
+                            )}
+                            <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
                         </button>
                     ))}
                 </div>

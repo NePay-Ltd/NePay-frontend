@@ -49,7 +49,7 @@ function headlineFor(status: CryptoDepositStatusDto, coin: string): Headline {
             return {
                 tone: "pending",
                 title: "Waiting for your payment",
-                body: "We are watching for your transfer. As soon as it shows up on the network it will appear here — you don't need to keep refreshing.",
+                body: "We are watching for your transfer. As soon as it shows up on the network it will appear here. You don't need to keep refreshing.",
             };
         case "detected":
             return {
@@ -58,7 +58,7 @@ function headlineFor(status: CryptoDepositStatusDto, coin: string): Headline {
                 body: `We can see ${seen ?? "your payment"}. It is now being confirmed on the network.`,
             };
         case "confirming":
-            return { tone: "pending", title: "Confirming on the network", body: "Your payment is on its way — this step depends on the network and usually takes a few minutes." };
+            return { tone: "pending", title: "Confirming on the network", body: "Your payment is on its way. This step depends on the network and usually takes a few minutes." };
         case "processing":
             return { tone: "pending", title: "Crediting your wallet", body: "Your payment is confirmed. We are adding it to your wallet now." };
         case "credited":
@@ -67,7 +67,7 @@ function headlineFor(status: CryptoDepositStatusDto, coin: string): Headline {
             return {
                 tone: "warning",
                 title: "Partial payment credited",
-                body: `You sent less than the ${trimAmount(status.expectedAmount)} ${coin} requested. What arrived has been credited to your wallet after fees.`,
+                body: `You sent less than the ${trimAmount(status.expectedAmount)} ${coin} requested. What arrived has been credited to your wallet.`,
             };
         case "under_review":
             return { tone: "warning", title: "We're checking your payment", body: "Your payment arrived and we are checking the amount before crediting it. This is a normal safety step." };
@@ -145,7 +145,7 @@ export function DepositProgressView({ paymentId, assetCode, coinSymbol, onBackTo
                 </button>
                 <div className="min-w-0">
                     <h1 className="truncate text-xl font-black tracking-tight text-ink">Tracking your {coin} deposit</h1>
-                    <p className="mt-0.5 text-sm font-medium text-muted">You can leave this screen — progress also shows on your home page.</p>
+                    <p className="mt-0.5 text-sm font-medium text-muted">You can leave this screen. Progress also shows on your home page.</p>
                 </div>
             </div>
 
@@ -199,7 +199,7 @@ export function DepositProgressView({ paymentId, assetCode, coinSymbol, onBackTo
 
                 {status.delayed && (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-medium leading-relaxed text-amber-900 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-300">
-                        This is taking longer than usual. Your money is not lost — if you would like us to look into it now, contact support below.
+                        This is taking longer than usual. Your money is not lost. If you would like us to look into it now, contact support below.
                     </div>
                 )}
 
@@ -237,7 +237,7 @@ function SupportHandoff({ paymentId, supportReference }: { paymentId: string; su
         return (
             <div className="rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4 dark:border-violet-900/30 dark:bg-violet-900/10">
                 <p className="text-sm font-bold text-violet-900 dark:text-violet-300">
-                    Support has your details — reference <span className="font-black">{reference}</span>.
+                    Support has your details. Reference <span className="font-black">{reference}</span>.
                 </p>
                 <p className="mt-1 text-sm font-medium text-violet-800 dark:text-violet-400">We will reply in your support chat.</p>
                 <Link href="/support" className="mt-3 inline-block">
