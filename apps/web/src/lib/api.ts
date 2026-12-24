@@ -46,8 +46,24 @@ const SENSITIVE_FIELDS = new Set([
     "feeStructure", "commission", "fees"
 ]);
 
+/** Normalized sensitive field names (lowercase, underscores removed) */
+const NORMALIZED_SENSITIVE_FIELDS = new Set([
+    "amount", "fee", "balance", "total", "feetotal",
+    "accountnumber", "accountnumberbeneficiary",
+    "narration", "reference", "referenceid",
+    "exchangerate", "convertedamount",
+    "feestructure", "commission", "fees"
+]);
+
+function normalizeFieldName(field: string): string {
+    return field.toLowerCase().replace(/_/g, "");
+}
+
 function isSensitiveField(field: string): boolean {
-    return SENSITIVE_FIELDS.has(field.toLowerCase());
+    return (
+        SENSITIVE_FIELDS.has(field.toLowerCase()) ||
+        NORMALIZED_SENSITIVE_FIELDS.has(normalizeFieldName(field))
+    );
 }
 
 function obfuscateResponseData(data: any): any {
