@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 
 import { apiClient, hasSession } from "@/lib/api-client";
+import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/shared/skeletons";
 import type { ApiResponse } from "@/lib/types/api";
 
@@ -57,6 +58,44 @@ function useHomeBanners() {
 export function HomeBanners() {
     const router = useRouter();
     const { data: banners, isLoading } = useHomeBanners();
+    const stripRef = React.useRef<HTMLDivElement>(null);
+    const [activeIndex, setActiveIndex] = React.useState(0);
+    const bannerIds = banners?.map((banner) => banner.id).join(",") ?? "";
+
+    React.useEffect(() => {
+        setActiveIndex(0);
+        stripRef.current?.scrollTo({ left: 0 });
+    }, [bannerIds]);
+
+    const scrollToBanner = (index: number) => {
+        const strip = stripRef.current;
+        const card = strip?.children[index] as HTMLElement | undefined;
+        if (!strip || !card) return;
+
+        const stripLeft = strip.getBoundingClientRect().left;
+        const cardLeft = card.getBoundingClientRect().left;
+        strip.scrollTo({
+            left: strip.scrollLeft + cardLeft - stripLeft - 4,
+            behavior: "smooth",
+        });
+        setActiveIndex(index);
+    };
+
+    const syncActiveBanner = (strip: HTMLDivElement) => {
+        const stripLeft = strip.getBoundingClientRect().left;
+        let closest = 0;
+        let smallestDelta = Number.POSITIVE_INFINITY;
+
+        Array.from(strip.children).forEach((child, index) => {
+            const delta = Math.abs((child as HTMLElement).getBoundingClientRect().left - stripLeft - 4);
+            if (delta < smallestDelta) {
+                smallestDelta = delta;
+                closest = index;
+            }
+        });
+
+        setActiveIndex(closest);
+    };
 
     // First load: banner-shaped placeholders, so the page doesn't jump when the strip arrives.
     if (isLoading && !banners) {
@@ -83,6 +122,9 @@ export function HomeBanners() {
 
     if (!banners || banners.length === 0) return null;
 
+    const visibleBanners = banners.filter((banner) => banner.layout !== "image" || banner.imageUrl);
+    if (visibleBanners.length === 0) return null;
+
     const go = (url: string | null) => {
         if (!url) return;
         // A bare path stays on this site.
@@ -103,11 +145,14 @@ export function HomeBanners() {
     };
 
     return (
+        <>
         <div
+            ref={stripRef}
+            onScroll={(event) => syncActiveBanner(event.currentTarget)}
             className="-mx-1 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-1 pb-2 no-scrollbar"
             aria-label="Offers and announcements"
         >
-            {banners.map((banner) => {
+            {visibleBanners.map((banner) => {
                 const tappable = !!banner.targetUrl;
 
                 if (banner.layout === "image") {
@@ -164,5 +209,24 @@ export function HomeBanners() {
                 );
             })}
         </div>
+
+        {visibleBanners.length > 1 && (
+            <div className="mt-1 flex items-center justify-center gap-1.5" role="group" aria-label="Banner pages">
+                {visibleBanners.map((banner, index) => (
+                    <button
+                        key={banner.id}
+                        type="button"
+                        onClick={() => scrollToBanner(index)}
+                        aria-label={`Show banner ${index + 1} of ${visibleBanners.length}`}
+                        aria-current={index === activeIndex ? "true" : undefined}
+                        className={cn(
+                            "h-1.5 rounded-full transition-all",
+                            index === activeIndex ? "w-5 bg-violet-600" : "w-1.5 bg-border hover:bg-muted",
+                        )}
+                    />
+                ))}
+            </div>
+        )}
+        </>
     );
 }

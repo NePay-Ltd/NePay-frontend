@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { IconCopy as Copy, IconClock as Clock, IconArrowLeft as ArrowLeft } from "@/components/icons";
-import { AlertCircle, Info, CheckCircle2, XCircle, Loader2, RotateCcw, Wallet } from "lucide-react";;
+import { AlertCircle, CheckCircle2, XCircle, Loader2, RotateCcw, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { RequireKyc } from "@/components/shared/require-kyc";
@@ -15,17 +15,16 @@ import {
     useCryptoCurrencies,
     useCryptoPrices,
     useCryptoMinAmount,
-    useCryptoFeeEstimate,
     useGenerateDepositAddress,
     useCryptoDepositStatus,
     useMarkDepositSent,
 } from "@/lib/queries/crypto";
-import type { CryptoDepositStatusDto, CryptoFeeEstimateDto } from "@/lib/types/api";
-import { DepositBreakdown, trimAmount } from "./deposit-breakdown";
+import type { CryptoDepositStatusDto } from "@/lib/types/api";
+import { DepositBreakdown } from "./deposit-breakdown";
 import { DepositProgressView } from "./deposit-progress-view";
 import { cn } from "@/lib/cn";
-import { formatNaira, formatNairaString, formatByCurrency } from "@/lib/format";
-import { CurrencyAvatar } from "./shared";
+import { formatNairaString, formatByCurrency } from "@/lib/format";
+import { CurrencyAvatar, networkLabel } from "./shared";
 
 interface DepositDetailViewProps {
     assetCode: string | null;
@@ -90,22 +89,7 @@ export function DepositDetailView({ assetCode, onBack, onOpenCalculator, isMobil
 
     const selectedCurrency = React.useMemo(() => currencies?.find((c) => c.code === assetCode) ?? null, [currencies, assetCode]);
 
-    const networkCurrencies = React.useMemo(() => {
-        if (!currencies || !selectedCurrency?.network) return [];
-        return currencies.filter(c => c.network === selectedCurrency.network);
-    }, [currencies, selectedCurrency]);
-
-    const acceptedCoinsLabel = React.useMemo(() => {
-        if (!networkCurrencies.length) return "";
-        const coins = Array.from(new Set(networkCurrencies.map(c => c.coin))).join(", ");
-        return `${selectedCurrency?.network} · ${coins}`;
-    }, [networkCurrencies, selectedCurrency]);
-
     const { data: minAmountData, isPending: minAmountLoading } = useCryptoMinAmount(assetCode ?? "");
-    // An estimate only — a failed lookup is just "no estimate" (the query never retries or throws into the screen).
-    const { data: feeEstimate } = useCryptoFeeEstimate(assetCode);
-    const feesDeducted = feeEstimate?.creditsNetOfFees === true;
-
     const {
         mutate: generateAddress,
         data: depositData,
@@ -142,6 +126,21 @@ export function DepositDetailView({ assetCode, onBack, onOpenCalculator, isMobil
             ? (displayMinAmountUsd == null || !Number.isFinite(displayMinAmountUsd) ? null : formatByCurrency(displayMinAmountUsd, "USD"))
             : null;
 
+    // The admin's dollar minimum where there is one, else the provider's own figure.
+    const minimumLabel =
+        selectedCurrency?.isPermanentAddress && selectedCurrency.minDepositUsd != null
+            ? `$${Number(selectedCurrency.minDepositUsd)}`
+            : displayMinAmountLoading ? "..." : minimumDisplayValue;
+
+    // Nothing is shown unless the admin has actually set a deposit fee.
+    const feePercent = Number(selectedCurrency?.depositFeePercent ?? 0);
+    const feeFixed = Number(selectedCurrency?.depositFeeFixedNgn ?? 0);
+    const feeLabel = [feePercent > 0 ? `${feePercent}%` : null, feeFixed > 0 ? `₦${feeFixed}` : null]
+        .filter(Boolean)
+        .join(" + ");
+
+    const network = selectedCurrency ? networkLabel(selectedCurrency) : null;
+
     const remainingMs = useCountdown(depositData?.expiresAt ?? undefined);
     const addressExpired = depositData?.expiresAt !== undefined && remainingMs !== null && remainingMs <= 0;
 
@@ -173,12 +172,11 @@ export function DepositDetailView({ assetCode, onBack, onOpenCalculator, isMobil
     if (!assetCode) {
         return (
             <div className="flex flex-col items-center justify-center p-12 h-full bg-gray-50/50 dark:bg-white-[0.02]">
-                <div className="relative h-32 w-32 rounded-full bg-violet-100 dark:bg-violet-900/20 flex items-center justify-center mb-6 shadow-inner">
-                    <div className="absolute inset-2 rounded-full border-2 border-dashed border-violet-200 dark:border-violet-800/50" />
-                    <Wallet className="h-12 w-12 text-violet-400 dark:text-violet-500" strokeWidth={1.5} />
+                <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-violet-100 dark:bg-violet-900/20">
+                    <Wallet className="h-9 w-9 text-violet-500" strokeWidth={1.5} />
                 </div>
-                <h3 className="text-xl font-black text-ink">Select an Asset</h3>
-                <p className="text-[15px] font-medium text-muted mt-2 text-center max-w-[280px]">Choose a cryptocurrency and network from the list to view deposit details.</p>
+                <h3 className="text-lg font-bold text-ink">Choose a coin</h3>
+                <p className="mt-1 max-w-[260px] text-center text-sm font-medium text-muted">Your deposit address will show here.</p>
             </div>
         );
     }
@@ -199,103 +197,71 @@ export function DepositDetailView({ assetCode, onBack, onOpenCalculator, isMobil
 
     return (
         <RequireKyc>
-            <div className={cn("mx-auto w-full", isMobile ? "w-full pt-4" : "flex flex-col h-full")}>
-                {/* Header */}
-                <div className={cn("flex items-center justify-between gap-2 mb-4 shrink-0", !isMobile && "px-6 pt-6")}>
-                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                        {isMobile && (
-                            <button
-                                onClick={onBack}
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white dark:bg-white/5 border border-border text-ink hover:bg-gray-50 dark:hover:bg-white/10 transition-colors"
-                            >
-                                <ArrowLeft className="h-5 w-5" />
-                            </button>
-                        )}
-                        {selectedCurrency && (
-                            <CurrencyAvatar currency={selectedCurrency} className="h-10 w-10 text-base shadow-sm shrink-0" />
-                        )}
-                        <div className="min-w-0">
-                            <h1 className={cn("font-black text-ink tracking-tight truncate", isMobile ? "text-xl sm:text-2xl" : "text-xl")}>
-                                Deposit {selectedCurrency?.name ?? selectedCurrency?.coin ?? ""}
-                            </h1>
-                            <p className="text-sm font-medium text-muted mt-0.5">Scan or copy address below</p>
-                            {onOpenCalculator && (
-                                <button
-                                    type="button"
-                                    onClick={onOpenCalculator}
-                                    className="mt-1 text-sm font-semibold text-violet-600 hover:text-violet-700 focus-visible:outline-none focus-visible:underline dark:text-violet-400"
-                                >
-                                    Check what you&apos;ll get in naira
-                                </button>
-                            )}
-                        </div>
+            <div className={cn("mx-auto w-full", isMobile ? "pt-4 pb-8" : "flex h-full flex-col")}>
+                <div className={cn("mb-5 flex shrink-0 items-center gap-3", !isMobile && "px-6 pt-6")}>
+                    {isMobile && (
+                        <button
+                            onClick={onBack}
+                            aria-label="Back"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-white text-ink transition-colors hover:bg-gray-50 dark:bg-white/5 dark:hover:bg-white/10"
+                        >
+                            <ArrowLeft className="h-5 w-5" />
+                        </button>
+                    )}
+                    {selectedCurrency && <CurrencyAvatar currency={selectedCurrency} className="h-10 w-10 shrink-0 text-base" />}
+                    <div className="min-w-0">
+                        <h1 className="truncate text-xl font-bold tracking-tight text-ink">
+                            Send {selectedCurrency?.coin ?? ""}
+                        </h1>
+                        <p className="truncate text-sm font-medium text-muted">{network}</p>
                     </div>
                 </div>
 
-                <div className={cn("flex flex-col gap-6 flex-1", !isMobile && "overflow-y-auto px-6 pb-6")}>
-                    {/* QR Code and Address Section */}
-                    <div className="rounded-3xl bg-white dark:bg-gray-900/50 p-3 sm:p-6 border-2 border-violet-100 dark:border-violet-900/30 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)] flex flex-col items-center">
-                        <div className="relative flex h-[160px] w-[160px] sm:h-[220px] sm:w-[220px] items-center justify-center rounded-3xl bg-white shadow-sm border-2 border-violet-100 mb-4 sm:mb-6 p-2">
+                <div className={cn("flex flex-1 flex-col gap-4", !isMobile && "overflow-y-auto px-6 pb-6")}>
+                    <div className="flex flex-col items-center rounded-3xl border border-border bg-white p-5 dark:bg-white/5">
+                        <div className="relative mb-4 flex h-[160px] w-[160px] items-center justify-center rounded-2xl bg-trueWhite p-2 sm:h-[220px] sm:w-[220px]">
                             {addressPending ? (
-                                <Skeleton className="h-full w-full rounded-3xl" />
+                                <Skeleton className="h-full w-full rounded-2xl" />
                             ) : addressError || addressExpired ? (
                                 <EmptyState
                                     icon={AlertCircle}
-                                    heading={addressExpired ? "Address expired" : "Generation failed"}
-                                    description={addressExpired ? "This deposit window has closed." : "Could not fetch deposit address."}
-                                    action={{ label: "Regenerate", onClick: handleRetry }}
-                                    className="py-0 scale-90"
+                                    heading={addressExpired ? "Address expired" : "No address yet"}
+                                    description={addressExpired ? "Get a new one to continue." : "We couldn't get your address."}
+                                    action={{ label: "Try again", onClick: handleRetry }}
+                                    className="scale-90 py-0"
                                 />
                             ) : depositData?.address ? (
-                                <>
-                                    <AddressQrCode address={depositData.address} size={qrSize} />
-                                    {selectedCurrency && (
-                                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white p-1 rounded-full shadow-md border border-gray-100 flex items-center justify-center h-10 w-10">
-                                            <CurrencyAvatar currency={selectedCurrency} className="h-full w-full text-sm" />
-                                        </div>
-                                    )}
-                                </>
+                                <AddressQrCode address={depositData.address} size={qrSize} />
                             ) : null}
                         </div>
 
-                        <div className="w-full text-center mb-6">
-                            <span className="inline-block px-3 py-1 rounded-full bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-300 text-xs font-bold uppercase tracking-wider mb-2">
-                                {acceptedCoinsLabel}
-                            </span>
+                        <p className="text-xs font-semibold text-muted">Your {selectedCurrency?.coin} address</p>
+                        {addressPending ? (
+                            <Skeleton className="mt-2 h-5 w-56" />
+                        ) : (
+                            <p className="mt-1 max-w-full break-all text-center font-mono text-sm font-semibold text-ink">
+                                {depositData?.address || "Not available"}
+                            </p>
+                        )}
 
-                            <div className="flex w-full items-center justify-between rounded-2xl border-2 border-border bg-gray-50 dark:bg-white/5 p-1.5 transition-colors focus-within:border-violet-400">
-                                <div className="flex-1 overflow-x-auto px-3 scrollbar-hide py-3 text-left">
-                                    {addressPending ? (
-                                        <Skeleton className="h-5 w-48" />
-                                    ) : (
-                                        <span className="font-mono text-sm font-semibold text-ink whitespace-nowrap">
-                                            {depositData?.address || "—"}
-                                        </span>
-                                    )}
-                                </div>
-                                <Button
-                                    variant="primary"
-                                    size="sm"
-                                    className="shrink-0 flex items-center justify-center rounded-xl w-11 h-11 bg-violet-700 hover:bg-violet-600 text-white transition-colors p-0"
-                                    onClick={() => depositData?.address && handleCopy(depositData.address, "Address")}
-                                    disabled={!depositData?.address || addressPending || addressExpired}
-                                >
-                                    <Copy className="h-5 w-5" />
-                                </Button>
-                            </div>
-                        </div>
+                        <Button
+                            variant="primary"
+                            className="mt-4 flex w-full items-center justify-center gap-2"
+                            onClick={() => depositData?.address && handleCopy(depositData.address, "Address")}
+                            disabled={!depositData?.address || addressPending || addressExpired}
+                        >
+                            <Copy className="h-4 w-4" />
+                            Copy address
+                        </Button>
 
                         {depositData?.payMemo && (
-                            <div className="w-full bg-amber-50 dark:bg-amber-900/10 rounded-2xl p-4 border-2 border-amber-200 dark:border-amber-900/30 mb-6">
-                                <div className="flex justify-between items-center mb-2">
-                                    <span className="text-[11px] font-bold text-amber-700 dark:text-amber-500 uppercase tracking-widest">Memo / Tag (Required)</span>
-                                </div>
-                                <div className="flex items-center justify-between gap-3">
-                                    <span className="font-mono text-sm font-black text-amber-950 dark:text-amber-400 break-all leading-tight">
-                                        {depositData.payMemo}
-                                    </span>
+                            <div className="mt-4 w-full rounded-2xl border border-border bg-gray-50 p-4 dark:bg-white/5">
+                                <p className="text-xs font-semibold text-muted">Memo / tag, include it when you send</p>
+                                <div className="mt-1 flex items-center justify-between gap-3">
+                                    <span className="break-all font-mono text-sm font-bold text-ink">{depositData.payMemo}</span>
                                     <button
-                                        className="shrink-0 flex h-9 w-9 items-center justify-center rounded-xl bg-white dark:bg-gray-800 shadow-sm border border-amber-200 dark:border-amber-700/50 text-amber-700 hover:scale-105 active:scale-95 transition-transform"
+                                        aria-label="Copy memo"
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-ink"
                                         onClick={() => handleCopy(depositData.payMemo!, "Memo")}
                                         disabled={addressExpired}
                                     >
@@ -305,81 +271,69 @@ export function DepositDetailView({ assetCode, onBack, onOpenCalculator, isMobil
                             </div>
                         )}
 
-                        {depositData?.expiresAt && !addressExpired && remainingMs !== null ? (
-                            <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-muted bg-gray-50 dark:bg-white/5 py-2 px-4 rounded-full">
-                                <Clock className="h-4 w-4" />
-                                Address valid for {formatCountdown(remainingMs)}
-                            </div>
-                        ) : null}
-
-                        {/* Stats Row — inside the card, directly under the address and countdown, so the minimum and fee terms are seen without scrolling past the whole card. */}
-                        <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full mt-4">
-                            <div className="rounded-2xl bg-gray-50 dark:bg-white/5 border border-border p-2 sm:p-4 text-center">
-                                <span className="block text-[9px] sm:text-[11px] font-bold text-muted uppercase tracking-tight sm:tracking-widest mb-1">Min Deposit</span>
-                                <span className="text-xs sm:text-sm font-black text-ink">{displayMinAmountLoading ? "..." : (minimumDisplayValue ?? "—")}</span>
-                            </div>
-                            <div className="rounded-2xl bg-gray-50 dark:bg-white/5 border border-border p-2 sm:p-4 text-center">
-                                <span className="block text-[9px] sm:text-[11px] font-bold text-muted uppercase tracking-tight sm:tracking-widest mb-1">{feesDeducted ? "Fees" : "Network Fee"}</span>
-                                {feeEstimate === undefined ? (
-                                    <span className="text-xs sm:text-sm font-black text-ink">—</span>
-                                ) : feesDeducted ? (
-                                    <span className="text-xs sm:text-sm font-black text-ink">Deducted</span>
-                                ) : (
-                                    <span className="text-xs sm:text-sm font-black text-green-600 dark:text-green-400">Free</span>
-                                )}
-                            </div>
-                            <div className="rounded-2xl bg-gray-50 dark:bg-white/5 border border-border p-2 sm:p-4 text-center">
-                                <span className="block text-[9px] sm:text-[11px] font-bold text-muted uppercase tracking-tight sm:tracking-widest mb-1">Deposit Limit</span>
-                                <span className="text-xs sm:text-sm font-black text-ink">Unlimited</span>
-                            </div>
-                        </div>
-
-
-                        {status ? (
-                            <div className="w-full mt-6">
-                                <StatusBanner status={status} statusData={statusData} onRetry={handleRetry} />
-                            </div>
-                        ) : null}
-
-                        {(status === "finished" || status === "partially_paid") && statusData ? (
-                            <DepositBreakdown statusData={statusData} coinSymbol={selectedCurrency?.coin ?? null} assetCode={assetCode} />
+                        {depositData?.expiresAt && !selectedCurrency?.isPermanentAddress ? (
+                            !addressExpired && remainingMs !== null ? (
+                                <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted">
+                                    <Clock className="h-4 w-4" />
+                                    Valid for {formatCountdown(remainingMs)}
+                                </p>
+                            ) : null
+                        ) : depositData?.address ? (
+                            <p className="mt-3 text-center text-xs font-medium text-muted">
+                                This address is yours. Use it any time.
+                            </p>
                         ) : null}
                     </div>
 
-                    {/* The system-wide dollar rate whatever they send is converted to naira at. Hidden when no rate is configured. */}
-                    {pricesData?.usdNgnRate ? <ConversionRateNotice usdNgnRate={pricesData.usdNgnRate} /> : null}
+                    {status ? <StatusBanner status={status} statusData={statusData} onRetry={handleRetry} /> : null}
 
-                    {/* Before sending: what fees mean for the credited amount. Only while fees really are being deducted. */}
-                    {feesDeducted && feeEstimate ? (
-                        <FeeNotice estimate={feeEstimate} coinSymbol={selectedCurrency?.coin ?? null} />
+                    {(status === "finished" || status === "partially_paid") && statusData ? (
+                        <DepositBreakdown statusData={statusData} coinSymbol={selectedCurrency?.coin ?? null} assetCode={assetCode} />
                     ) : null}
 
-                    {/* Instructions Box */}
-                    <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/10 p-5 border border-amber-200 dark:border-amber-900/30 flex gap-4 items-start shadow-sm mt-4">
-                        <Info className="h-5 w-5 text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
-                        <div>
-                            <h4 className="text-sm font-bold text-amber-900 dark:text-amber-400">Important Instructions</h4>
-                            <ul className="text-sm font-medium text-amber-800 dark:text-amber-500 mt-2 space-y-2 list-disc pl-4 leading-relaxed">
-                                <li>Send only <strong className="font-bold text-amber-950 dark:text-amber-300">{(selectedCurrency?.name ?? selectedCurrency?.coin)?.toUpperCase() ?? "these assets"}</strong>{selectedCurrency?.network ? <> on the <strong className="font-bold text-amber-950 dark:text-amber-300">{selectedCurrency.network}</strong> network</> : null} to this address.</li>
-                                <li>Sending via any other network will result in permanent loss of funds.</li>
-                            </ul>
-                        </div>
-                    </div>
+                    <dl className="divide-y divide-border rounded-3xl border border-border bg-white px-4 dark:bg-white/5">
+                        {network ? <Detail label="Network" value={network} /> : null}
+                        {minimumLabel ? <Detail label="Minimum" value={minimumLabel} /> : null}
+                        {feeLabel ? <Detail label="Fee" value={feeLabel} /> : null}
+                        {pricesData?.usdNgnRate ? (
+                            <Detail label="Rate" value={`$1 = ${formatNairaString(pricesData.usdNgnRate)}`} />
+                        ) : null}
+                    </dl>
+
+                    <p className="px-1 text-center text-[13px] font-medium leading-5 text-muted">
+                        Send only {selectedCurrency?.coin} on {network}. If your exchange takes a fee, add a little extra so
+                        the minimum still arrives.
+                    </p>
+
+                    {onOpenCalculator && (
+                        <button
+                            type="button"
+                            onClick={onOpenCalculator}
+                            className="text-sm font-semibold text-violet-600 hover:text-violet-700 focus-visible:underline focus-visible:outline-none dark:text-violet-400"
+                        >
+                            See what you&apos;ll get in naira
+                        </button>
+                    )}
 
                     <Button
-                        className="w-full h-14 rounded-[20px] text-[15px] font-black text-white shadow-[0_8px_20px_-6px_rgba(124,58,237,0.5)] hover:shadow-[0_14px_28px_-8px_rgba(124,58,237,0.6)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-300 bg-gradient-to-b from-violet-500 to-violet-700 border border-violet-400/30 mt-4 relative overflow-hidden group"
+                        fullWidth
                         onClick={handleIHaveDeposited}
                         disabled={!depositData?.paymentId || addressExpired || markingSent}
                     >
-                        <div className="absolute inset-0 bg-gradient-to-r from-violet-400/0 via-white/20 to-violet-400/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                        <span className="relative z-10 flex items-center justify-center gap-2 drop-shadow-sm">
-                            <CheckCircle2 className="h-5 w-5 opacity-80" />
-                            I have made the deposit
-                        </span>
+                        I&apos;ve sent it
                     </Button>
                 </div>
             </div>
         </RequireKyc>
+    );
+}
+
+function Detail({ label, value }: { label: string; value: React.ReactNode }) {
+    return (
+        <div className="flex items-center justify-between gap-3 py-3">
+            <dt className="text-[13.5px] font-medium text-muted">{label}</dt>
+            <dd className="text-right text-sm font-semibold tabular-nums text-ink">{value}</dd>
+        </div>
     );
 }
 
@@ -412,7 +366,7 @@ function StatusBanner({
                 // Received on the network but nothing posted to the wallet yet — never print "undefined credited".
                 return statusData?.underReview ? (
                     <Banner tone="warning" icon={<AlertCircle className="h-4 w-4 text-amber-600" />}>
-                        Deposit received. We are checking the amount before crediting your wallet — please contact support if this takes long.
+                        Deposit received. We are checking it before adding it to your wallet. Contact support if this takes long.
                     </Banner>
                 ) : (
                     <Banner tone="pending" icon={<Loader2 className="h-4 w-4 animate-spin text-violet-600" />}>
@@ -429,15 +383,15 @@ function StatusBanner({
             if (statusData?.creditedAmount != null) {
                 return (
                     <Banner tone="warning" icon={<AlertCircle className="h-4 w-4 text-amber-600" />}>
-                        Partial payment received — you sent less than the {statusData.expectedAmount} {statusData.payCurrency} requested.{" "}
-                        {statusData.creditedAmount.toLocaleString()} {statusData.creditedCurrency} credited after fees.
+                        Partial payment received. You sent less than the {statusData.expectedAmount} {statusData.payCurrency} requested.{" "}
+                        {statusData.creditedAmount.toLocaleString()} {statusData.creditedCurrency} credited.
                     </Banner>
                 );
             }
             if (statusData?.underReview) {
                 return (
                     <Banner tone="warning" icon={<AlertCircle className="h-4 w-4 text-amber-600" />}>
-                        Partial payment received. We are checking the amount before crediting your wallet — please contact support if this takes long.
+                        Partial payment received. We are checking it before adding it to your wallet. Contact support if this takes long.
                     </Banner>
                 );
             }
@@ -467,66 +421,6 @@ function StatusBanner({
         default:
             return null;
     }
-}
-
-/**
- * The dollar-to-naira rate a deposit is converted at. This is the platform's
- * one admin-set USD→NGN rate — the same number the crypto→NGN credit is
- * computed from (coin's USD price × this rate). It is the CURRENT rate, not a
- * locked quote: the rate in force at the moment the deposit is credited is the
- * one that applies, and the wording says so rather than implying a guarantee.
- */
-function ConversionRateNotice({ usdNgnRate }: { usdNgnRate: number }) {
-    return (
-        <div className="rounded-2xl bg-white dark:bg-white/5 p-5 border border-border shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] font-bold text-muted uppercase tracking-widest">Dollar rate</span>
-                <span className="text-base font-black text-ink">$1 = {formatNairaString(usdNgnRate)}</span>
-            </div>
-            <p className="mt-2 text-sm font-medium text-muted leading-relaxed">
-                Whatever you send is valued in US dollars, then converted to naira at this rate when your deposit is
-                credited. The rate in force at that moment applies.
-            </p>
-        </div>
-    );
-}
-
-/**
- * Shown BEFORE the customer sends, and only while fees really are being
- * deducted (the backend says so via `creditsNetOfFees` — this component is
- * not rendered otherwise, so it can never claim a deduction that isn't
- * happening). Everything quantitative is an ESTIMATE and labelled as one; with
- * no real basis for a figure it shows the generic notice and nothing else.
- */
-function FeeNotice({ estimate, coinSymbol }: { estimate: CryptoFeeEstimateDto; coinSymbol: string | null }) {
-    const symbol = coinSymbol ?? estimate.networkFee?.currency.toUpperCase() ?? "";
-    const range = estimate.networkFee
-        ? estimate.networkFee.min === estimate.networkFee.max
-            ? `about ${trimAmount(estimate.networkFee.min)} ${symbol}`
-            : `about ${trimAmount(estimate.networkFee.min)}–${trimAmount(estimate.networkFee.max)} ${symbol}`
-        : null;
-    const percent = estimate.serviceFeePercent ? `${trimAmount(estimate.serviceFeePercent)}%` : null;
-
-    return (
-        <div className="rounded-2xl bg-violet-50 dark:bg-violet-900/10 p-5 border border-violet-200 dark:border-violet-900/30 flex gap-4 items-start shadow-sm">
-            <Info className="h-5 w-5 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
-            <div className="space-y-2">
-                <h4 className="text-sm font-bold text-violet-900 dark:text-violet-300">Fees are deducted from your deposit</h4>
-                <p className="text-sm font-medium text-violet-800 dark:text-violet-400 leading-relaxed">
-                    Network and processing fees are taken out of what you send, so you are credited the amount <strong>after</strong> fees.
-                </p>
-                {range || percent ? (
-                    <p className="text-sm font-medium text-violet-800 dark:text-violet-400 leading-relaxed">
-                        <strong>Estimate only:</strong> {range ? <>a network fee of {range}</> : <>a network fee</>}
-                        {percent ? <> plus a {percent} service fee</> : null}. The exact fees are shown once your deposit confirms.
-                    </p>
-                ) : null}
-                <p className="text-sm font-medium text-violet-800 dark:text-violet-400 leading-relaxed">
-                    Your own wallet will also charge its own network fee when you send.
-                </p>
-            </div>
-        </div>
-    );
 }
 
 function Banner({

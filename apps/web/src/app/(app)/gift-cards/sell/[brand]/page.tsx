@@ -204,7 +204,7 @@ export default function SellGiftCardPage({ params }: { params: { brand: string }
                             </div>
                         </div>
                         <div className="text-right">
-                            <div className="font-mono text-xl font-bold text-green-500">
+                            <div className="font-mono text-xl font-bold text-green-700">
                                 {formatNaira(rate)}
                             </div>
                             <p className="text-xs text-muted">per USD</p>
@@ -234,7 +234,7 @@ export default function SellGiftCardPage({ params }: { params: { brand: string }
 
                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between rounded-xl bg-green-50 dark:bg-green-900/20 p-4 gap-1">
                                 <span className="text-sm font-medium text-green-800 dark:text-green-400">Estimated Payout</span>
-                                <span className="font-mono text-xl sm:text-2xl font-bold text-green-600 dark:text-green-400 break-all w-full sm:w-auto sm:text-right">
+                                <span className="font-mono text-xl sm:text-2xl font-bold text-green-700 dark:text-green-400 break-all w-full sm:w-auto sm:text-right">
                                     {formatNaira(payoutNgn)}
                                 </span>
                             </div>
@@ -294,7 +294,7 @@ export default function SellGiftCardPage({ params }: { params: { brand: string }
                                                     <div className="flex gap-3"><Button type="button" variant="primary" onClick={capturePhoto} className="flex-1"><Camera className="mr-2 h-4 w-4" />Capture photo</Button><Button type="button" variant="ghost" onClick={stopCamera}>Cancel</Button></div>
                                                 </div>
                                             ) : (
-                                                <button type="button" onClick={() => void openCamera()} className="flex w-full items-center justify-center rounded-xl border-2 border-dashed border-violet-300 bg-violet-50/50 px-4 py-6 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-100/60"><Camera className="mr-2 h-5 w-5" />Take a photo with camera</button>
+                                                <button type="button" onClick={() => void openCamera()} className="flex w-full items-center justify-center rounded-xl border-2 border-dashed border-violet-300 dark:border-violet-500/40 bg-violet-50/50 dark:bg-violet-500/5 px-4 py-6 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-100/60 dark:hover:bg-violet-500/10"><Camera className="mr-2 h-5 w-5" />Take a photo with camera</button>
                                             )
                                         )}
                                         {cameraError && <p className="text-xs text-red-600">{cameraError}</p>}

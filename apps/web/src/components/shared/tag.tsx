@@ -11,17 +11,17 @@ export interface TagProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const variantClasses: Record<TagVariant, string> = {
-    ok: "bg-green-500/10 text-green-600 dark:text-green-400",
-    warn: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    ok: "bg-green-500/10 text-green-700 dark:text-green-400",
+    warn: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
     neutral: "bg-gray-100 text-gray-700 dark:bg-[#262626] dark:text-gray-300",
-    error: "bg-red-500/10 text-red-600 dark:text-red-400",
+    error: "bg-red-500/10 text-red-700 dark:text-red-400",
 };
 
 const dotClasses: Record<TagVariant, string> = {
-    ok: "bg-green-500",
-    warn: "bg-amber-500",
+    ok: "bg-green-600",
+    warn: "bg-amber-600",
     neutral: "bg-muted",
-    error: "bg-red-500",
+    error: "bg-red-600",
 };
 
 /**

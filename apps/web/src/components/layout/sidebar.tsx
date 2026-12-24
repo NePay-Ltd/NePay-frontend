@@ -139,7 +139,8 @@ function UserProfileCard() {
         else setTheme("light");
     };
     
-    const displayName = user ? `${user.firstName} ${user.lastName}` : "Ugochukwu Nebeani";
+    const hasIdentity = !!user;
+    const displayName = user ? `${user.firstName} ${user.lastName}` : "";
     const status = user?.kycVerified ? "Verified account" : "Verification pending";
 
     return (
@@ -151,13 +152,23 @@ function UserProfileCard() {
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-orange-200 text-sm font-extrabold text-orange-900">
                     {user?.avatarUrl ? (
                         <img src={user.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
-                    ) : (
+                    ) : hasIdentity ? (
                         displayName.substring(0, 2).toUpperCase()
-                    )}
+                    ) : null}
                 </div>
                 <div className="flex flex-col hidden xl:flex">
-                    <span className="text-sm font-bold text-trueWhite">{displayName}</span>
-                    <span className="text-[11px] font-medium text-violet-300 dark:text-muted">{status}</span>
+                    {hasIdentity ? (
+                        <>
+                            <span className="text-sm font-bold text-trueWhite">{displayName}</span>
+                            <span className="text-[11px] font-medium text-violet-300 dark:text-muted">{status}</span>
+                        </>
+                    ) : (
+                        // Neutral placeholders: never show a fabricated identity.
+                        <>
+                            <span aria-hidden="true" className="h-4 w-28 rounded bg-trueWhite/10" />
+                            <span aria-hidden="true" className="mt-1 h-3 w-20 rounded bg-trueWhite/5" />
+                        </>
+                    )}
                 </div>
             </button>
             <div className="flex items-center gap-1">
@@ -205,7 +216,7 @@ function UserProfileCard() {
 
 export function Sidebar() {
     return (
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-violet-950 lg:flex">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-sidebar flex-col bg-violet-950 lg:flex">
             <div className="flex h-[72px] items-center border-b border-white/5 pt-2">
                 <Logo />
             </div>

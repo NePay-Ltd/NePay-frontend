@@ -3,12 +3,13 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { apiClient, hasSession } from "@/lib/api-client";
+import { apiClient } from "@/lib/api-client";
 import { LedgerEntryDto, ApiPaginated, ApiResponse } from "@/lib/types/api";
 import { BaseTransaction } from "@/components/shared/transaction-row";
 import { TxCategory } from "@/components/shared/tx-icon";
 import { CryptoDepositReceiptDto, GiftCardReceiptDto, BankDepositReceiptDto, ForeignDepositReceiptDto, UtilityPurchaseResponseDto, WithdrawalReceiptDto } from "@/lib/types/api";
 import { maskAccount, type CurrencyCode, type ReceiptInput } from "@/lib/receipt-config";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 /** The ledger entry as a receipt input — the specific per-type fields are layered on by useTransaction once the type's detail endpoint answers. */
 function ledgerReceiptInput(entry: LedgerEntryDto, typeLabel: string, cryptoAsset?: string): ReceiptInput {
@@ -184,6 +185,7 @@ export const transactionKeys = {
     all: ["transactions"] as const,
     list: (page: number) => [...transactionKeys.all, "list", page] as const,
     detail: (id: string) => [...transactionKeys.all, "detail", id] as const,
+    infinite: () => [...transactionKeys.all, "infinite"] as const,
 };
 
 /**
@@ -195,10 +197,12 @@ export const transactionKeys = {
  * silently "not found" for anything older than that.
  */
 export function useTransaction(id: string | null) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BaseTransaction>({
-        queryKey: transactionKeys.detail(id ?? ""),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<LedgerEntryDto>>(`/wallet/transactions/${id}`);
+        queryKey: scope(transactionKeys.detail(id ?? "")),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<LedgerEntryDto>>(`/wallet/transactions/${id}`, { signal });
             const entry = res.data.data;
             const transaction = mapLedgerToTransaction(entry);
 
@@ -211,7 +215,7 @@ export function useTransaction(id: string | null) {
 
             if (entry.type === "WITHDRAWAL") {
                 try {
-                    const r = (await apiClient.get<ApiResponse<WithdrawalReceiptDto>>(`/withdrawals/receipt/${id}`)).data.data;
+                    const r = (await apiClient.get<ApiResponse<WithdrawalReceiptDto>>(`/withdrawals/receipt/${id}`, { signal })).data.data;
                     transaction.receiptInput = {
                         ...base,
                         kind: "TRANSFER",
@@ -230,7 +234,7 @@ export function useTransaction(id: string | null) {
                 }
             } else if (entry.type === "BANK_DEPOSIT") {
                 try {
-                    const r = (await apiClient.get<ApiResponse<BankDepositReceiptDto>>(`/wallet/virtual-account/receipt/${id}`)).data.data;
+                    const r = (await apiClient.get<ApiResponse<BankDepositReceiptDto>>(`/wallet/virtual-account/receipt/${id}`, { signal })).data.data;
                     transaction.receiptInput = {
                         ...base,
                         kind: "DEPOSIT",
@@ -249,7 +253,7 @@ export function useTransaction(id: string | null) {
                 }
             } else if (entry.type === "FCY_CONVERSION_CREDIT") {
                 try {
-                    const r = (await apiClient.get<ApiResponse<ForeignDepositReceiptDto>>(`/bridge/accounts/receipt/${id}`)).data.data;
+                    const r = (await apiClient.get<ApiResponse<ForeignDepositReceiptDto>>(`/bridge/accounts/receipt/${id}`, { signal })).data.data;
                     const currency = r.sourceCurrency.toUpperCase();
                     const sent = r.sourceAmount ? parseFloat(r.sourceAmount) : NaN;
                     transaction.receiptInput = {
@@ -270,7 +274,7 @@ export function useTransaction(id: string | null) {
                 }
             } else if (entry.type === "DEPOSIT") {
                 try {
-                    const r = (await apiClient.get<ApiResponse<CryptoDepositReceiptDto>>(`/crypto/receipt/${id}`)).data.data;
+                    const r = (await apiClient.get<ApiResponse<CryptoDepositReceiptDto>>(`/crypto/receipt/${id}`, { signal })).data.data;
                     transaction.receiptInput = {
                         ...base,
                         kind: "CRYPTO",
@@ -285,7 +289,7 @@ export function useTransaction(id: string | null) {
                 }
             } else if (entry.type === "GIFT_CARD_SALE") {
                 try {
-                    const r = (await apiClient.get<ApiResponse<GiftCardReceiptDto>>(`/giftcards/receipt/${id}`)).data.data;
+                    const r = (await apiClient.get<ApiResponse<GiftCardReceiptDto>>(`/giftcards/receipt/${id}`, { signal })).data.data;
                     transaction.receiptInput = {
                         ...base,
                         kind: "GIFTCARD",
@@ -301,7 +305,7 @@ export function useTransaction(id: string | null) {
                 }
             } else if (entry.type === "UTILITY_PURCHASE") {
                 try {
-                    const data = (await apiClient.get<ApiResponse<UtilityPurchaseResponseDto>>(`/utilities/purchases/by-ledger/${id}`)).data.data;
+                    const data = (await apiClient.get<ApiResponse<UtilityPurchaseResponseDto>>(`/utilities/purchases/by-ledger/${id}`, { signal })).data.data;
 
                     if (transaction.category === "electricity") {
                         transaction.utilityToken = data.token ?? undefined;
@@ -359,15 +363,17 @@ export function useTransaction(id: string | null) {
             }
             return transaction;
         },
-        enabled: !!id,
+        enabled: customerEnabled && !!id,
     });
 }
 
 export function useTransactions(page: number = 1, limit: number = 20) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<ApiPaginated<BaseTransaction>>({
-        queryKey: transactionKeys.list(page),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>(`/wallet/transactions?page=${page}&limit=${limit}`);
+        queryKey: scope(transactionKeys.list(page)),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>(`/wallet/transactions?page=${page}&limit=${limit}`, { signal });
             const paginated = res.data.data;
             return {
                 ...paginated,
@@ -376,18 +382,20 @@ export function useTransactions(page: number = 1, limit: number = 20) {
         },
         // Keep previous data while fetching new pages so the UI doesn't flash empty
         placeholderData: (previousData) => previousData,
-        enabled: hasSession(),
+        enabled: customerEnabled,
     });
 }
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 export function useInfiniteTransactions(limit: number = 20) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useInfiniteQuery<ApiPaginated<BaseTransaction>>({
-        queryKey: ["transactions", "infinite"],
+        queryKey: scope(transactionKeys.infinite()),
         initialPageParam: 1,
-        queryFn: async ({ pageParam = 1 }) => {
-            const res = await apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>(`/wallet/transactions?page=${pageParam}&limit=${limit}`);
+        queryFn: async ({ pageParam = 1, signal }) => {
+            const res = await apiClient.get<ApiResponse<ApiPaginated<LedgerEntryDto>>>(`/wallet/transactions?page=${pageParam}&limit=${limit}`, { signal });
             const paginated = res.data.data;
             return {
                 ...paginated,
@@ -400,6 +408,6 @@ export function useInfiniteTransactions(limit: number = 20) {
             }
             return undefined;
         },
-        enabled: hasSession(),
+        enabled: customerEnabled,
     });
 }

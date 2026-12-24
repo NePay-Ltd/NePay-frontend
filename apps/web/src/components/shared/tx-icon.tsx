@@ -35,9 +35,9 @@ interface CategoryConfig {
 }
 
 const CATEGORY_MAP: Record<TxCategory, CategoryConfig> = {
-    deposit: { icon: ArrowDownLeft, bg: "bg-green-500/10", fg: "text-green-500" },
-    transfer: { icon: ArrowUpRight, bg: "bg-red-500/10", fg: "text-red-500" },
-    payment: { icon: CreditCard, bg: "bg-amber-500/10", fg: "text-amber-500" },
+    deposit: { icon: ArrowDownLeft, bg: "bg-green-500/10", fg: "text-green-700" },
+    transfer: { icon: ArrowUpRight, bg: "bg-red-500/10", fg: "text-red-600" },
+    payment: { icon: CreditCard, bg: "bg-amber-500/10", fg: "text-amber-700" },
     "gift-card": { icon: Gift, bg: "bg-green-100", fg: "text-green-700" },
     flight: { icon: Plane, bg: "bg-teal-100", fg: "text-teal-700" },
     airtime: { icon: Smartphone, bg: "bg-violet-100", fg: "text-violet-700" },

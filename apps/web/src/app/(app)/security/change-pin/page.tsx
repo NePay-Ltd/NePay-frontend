@@ -8,6 +8,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronLeft } from "lucide-react";;
 import { toast } from "sonner";
 
+import { useAuth } from "@/lib/auth-context";
+import { setCustomerSessionFlag } from "@/lib/customer-storage";
+import { resolvePinFlagOwner } from "@/lib/pin-identity";
 import { useChangePin } from "@/lib/queries/security";
 import { isTrivialPin, TRIVIAL_PIN_MESSAGE } from "@/lib/pin-strength";
 
@@ -62,6 +65,7 @@ export default function ChangePinPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const isSetupMode = searchParams.get("mode") === "setup";
+    const { user } = useAuth();
     const { mutateAsync: changePin, isPending } = useChangePin();
 
     const form = useForm<PinFormValues>({
@@ -82,19 +86,32 @@ export default function ChangePinPage() {
             await changePin(payload);
 
             toast.success(isSetupMode ? "Transaction PIN set successfully." : "PIN changed successfully.");
-            // Mark that PIN was just set to prevent showing the dialog immediately
+            // Mark that PIN was just set to prevent showing the dialog immediately,
+            // scoped to this account so it cannot suppress another user's prompt.
             if (isSetupMode) {
-                localStorage.setItem('pinJustSet', 'true');
+                setCustomerSessionFlag("pinJustSet", resolvePinFlagOwner(user));
             }
             router.back();
         } catch (err: any) {
+            const code = err.response?.data?.code as string | undefined;
             const message = err.response?.data?.message || err.message || "Failed to update PIN.";
-            // Only set currentPin error if we're in change mode (not setup mode)
-            if (!isSetupMode && (message.toLowerCase().includes("current pin") || message.toLowerCase().includes("incorrect current pin"))) {
+            const normalized = message.toLowerCase();
+
+            // Only explicit current-PIN failures belong to that field. Other
+            // endpoint/runtime failures must not masquerade as a bad new PIN.
+            const isCurrentPinError = !isSetupMode && (
+                (code === "INVALID_CREDENTIALS" && normalized.includes("current pin")) ||
+                (code === "VALIDATION_FAILED" && normalized.includes("currentpin")) ||
+                normalized.includes("incorrect current pin") ||
+                normalized.includes("current pin must")
+            );
+
+            if (isCurrentPinError) {
                 form.setError("currentPin", { type: "manual", message });
                 return;
             }
-            form.setError("newPin", { type: "manual", message });
+
+            toast.error(message);
         }
     };
 

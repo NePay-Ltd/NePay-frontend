@@ -4,6 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
 
+import { useAuth } from "@/lib/auth-context";
+import { readCustomerSessionFlag, setCustomerSessionFlag } from "@/lib/customer-storage";
 import { useVirtualAccount } from "@/lib/queries/wallet";
 import { formatNaira } from "@/lib/format";
 import {
@@ -17,7 +19,7 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-const DISMISSED_KEY = "nepay-tier-cap-notice-dismissed";
+const DISMISSED_FLAG = "nepay-tier-cap-notice-dismissed";
 
 /**
  * Proactive "you're over your tier's balance cap" popup — mounted once,
@@ -30,38 +32,32 @@ const DISMISSED_KEY = "nepay-tier-cap-notice-dismissed";
  * customer *why*, before they stumble into it trying to withdraw or pay a
  * bill, rather than after.
  *
- * Shown once per browser session while still over cap, not on every single
- * navigation — sessionStorage, not localStorage, so it naturally resurfaces
- * next time they open the app in a new session if they're still over cap
- * and haven't upgraded.
+ * Shown once per account per browser session while still over cap, not on
+ * every single navigation — sessionStorage, not localStorage, so it naturally
+ * resurfaces next time they open the app in a new session if they're still
+ * over cap and haven't upgraded.
  */
 export function TierCapNotice() {
     const router = useRouter();
+    const { user } = useAuth();
     const { data: virtualAccount } = useVirtualAccount();
     const [open, setOpen] = React.useState(false);
 
     React.useEffect(() => {
-        if (!virtualAccount?.overBalanceCap) {
+        // Never carry an open dialog across an account transition.
+        setOpen(false);
+        if (!user?.id || !virtualAccount?.overBalanceCap) {
+            return;
+        }
+        if (readCustomerSessionFlag(DISMISSED_FLAG, user.id)) {
             return;
         }
 
-        try {
-            if (sessionStorage.getItem(DISMISSED_KEY) === "1") {
-                return;
-            }
-        } catch {
-            // Private browsing / blocked storage — fall through and show it anyway.
-        }
-
         setOpen(true);
-    }, [virtualAccount?.overBalanceCap]);
+    }, [user?.id, virtualAccount?.overBalanceCap]);
 
     const dismiss = () => {
-        try {
-            sessionStorage.setItem(DISMISSED_KEY, "1");
-        } catch {
-            // Nothing to persist — it'll just show again next render, which is fine.
-        }
+        setCustomerSessionFlag(DISMISSED_FLAG, user?.id);
         setOpen(false);
     };
 

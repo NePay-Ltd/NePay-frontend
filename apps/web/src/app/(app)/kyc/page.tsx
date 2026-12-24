@@ -19,6 +19,7 @@ import {
     kycKeys,
 } from "@/lib/queries/kyc";
 import { walletKeys } from "@/lib/queries/wallet";
+import { useCustomerQueryScope } from "@/lib/queries/use-customer-query";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/shared/button";
 import { Field } from "@/components/shared/field";
@@ -276,8 +277,8 @@ function BridgeOptionalStep({ onDone }: { onDone: () => void }) {
                     </h2>
                     <p className="text-sm text-body">
                         {needsTos
-                            ? "Accept Bridge's terms to finish setting up your foreign accounts."
-                            : "Bridge is reviewing your details. This can take a few minutes. You can check progress anytime from Foreign Accounts."}
+                            ? "Accept the terms to finish setting up your foreign accounts."
+                            : "We're reviewing your details. This can take a few minutes. You can check progress anytime from Foreign Accounts."}
                     </p>
                 </div>
                 {needsTos ? <BridgeTosConsent customer={customer} /> : null}
@@ -363,7 +364,7 @@ function BridgeStatusBanner() {
                         Your foreign account application was declined
                     </p>
                     <p className="text-sm text-red-800 dark:text-red-500">
-                        {customer.rejectionReasons?.[0]?.reason ?? "Bridge could not verify the details you submitted."} You can fix this and try again.
+                        {customer.rejectionReasons?.[0]?.reason ?? "We could not verify the details you submitted."} You can fix this and try again.
                     </p>
                     <Button size="sm" variant="primary" onClick={() => router.push("/foreign-accounts")}>
                         Retry now
@@ -447,6 +448,7 @@ export default function KycPage() {
     const { user, markKycVerified } = useAuth();
     const { data: kycStatus, isLoading: statusLoading } = useKycStatus();
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     const [step, setStep] = React.useState<KycStep | null>(null);
     const [rejectionReason, setRejectionReason] = React.useState<string | null>(null);
@@ -527,7 +529,7 @@ export default function KycPage() {
                             onRejected={(reason, requiresAdminReview) => {
                                 setRejectionReason(reason);
                                 if (requiresAdminReview) {
-                                    queryClient.setQueryData(kycKeys.status(), (current: typeof kycStatus) => ({
+                                    queryClient.setQueryData(scope(kycKeys.status()), (current: typeof kycStatus) => ({
                                         verified: current?.verified ?? false,
                                         retryBlockedByReview: true,
                                     }));

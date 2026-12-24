@@ -59,7 +59,7 @@ export function PaymentSuccessScreen({
                                 damping: 20,
                                 delay: 0.1
                             }}
-                            className="w-24 h-24 bg-green-500 rounded-full flex items-center justify-center shadow-xl shadow-green-500/30 mb-8"
+                            className="w-24 h-24 bg-green-600 rounded-full flex items-center justify-center shadow-xl shadow-green-600/30 mb-8"
                         >
                             <Check className="w-12 h-12 text-white" strokeWidth={4} />
                         </motion.div>
@@ -77,7 +77,7 @@ export function PaymentSuccessScreen({
                             initial={{ y: 20, opacity: 0 }}
                             animate={{ y: 0, opacity: 1 }}
                             transition={{ delay: 0.3 }}
-                            className="text-4xl font-black text-green-600 tracking-tighter tabular-nums mb-6"
+                            className="text-4xl font-black text-green-700 tracking-tighter tabular-nums mb-6"
                         >
                             {formatNaira(amount)}
                         </motion.div>

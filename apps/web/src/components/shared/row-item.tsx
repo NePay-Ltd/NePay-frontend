@@ -19,9 +19,9 @@ export interface RowItemProps {
 
 const tintClasses: Record<NonNullable<RowItemProps["iconTint"]>, string> = {
     violet: "bg-violet-100 text-violet-700",
-    green: "bg-green-500/10 text-green-500",
-    red: "bg-red-500/10 text-red-500",
-    amber: "bg-amber-500/10 text-amber-500",
+    green: "bg-green-500/10 text-green-700",
+    red: "bg-red-500/10 text-red-600",
+    amber: "bg-amber-500/10 text-amber-700",
     blue: "bg-blue-500/10 text-blue-500",
     gray: "bg-violet-100 text-muted",
 };

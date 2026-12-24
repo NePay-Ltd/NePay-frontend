@@ -11,6 +11,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ApiResponse, KycRecordDto, KycStatusDto } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export const kycKeys = {
     all: ["kyc"] as const,
@@ -18,10 +19,13 @@ export const kycKeys = {
 };
 
 export function useKycStatus() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<KycStatusDto>({
-        queryKey: kycKeys.status(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<KycStatusDto>>("/kyc/status");
+        queryKey: scope(kycKeys.status()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<KycStatusDto>>("/kyc/status", { signal });
             return res.data.data;
         },
         refetchInterval: (query) => query.state.data?.retryBlockedByReview ? 5000 : false,

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import type { ApiResponse } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export interface ReferralSummary {
     referralCode: string;
@@ -16,10 +17,13 @@ export const referralKeys = {
 };
 
 export function useReferralSummary() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<ReferralSummary>({
-        queryKey: referralKeys.me(),
-        queryFn: async () => {
-            const response = await apiClient.get<ApiResponse<ReferralSummary>>("/referrals/me");
+        queryKey: scope(referralKeys.me()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const response = await apiClient.get<ApiResponse<ReferralSummary>>("/referrals/me", { signal });
             return response.data.data;
         },
     });

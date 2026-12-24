@@ -6,6 +6,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { useCustomerQueryScope } from "./use-customer-query";
 import {
     ApiResponse,
     BridgeAccountFeeDto,
@@ -13,6 +14,7 @@ import {
     BridgeCustomerDto,
     BridgeDepositDto,
     BridgeExternalAccountDto,
+    BridgePayoutCurrency,
     BridgePayoutDto,
     BridgePayoutQuoteDto,
     BridgeVirtualAccountDto,
@@ -20,6 +22,7 @@ import {
     CreateBridgeExternalAccountDto,
     InitiateBridgePayoutDto,
     RequestBridgeVirtualAccountDto,
+    UpdateBridgeExternalAccountAddressDto,
 } from "@/lib/types/api";
 
 export const bridgeKeys = {
@@ -29,16 +32,19 @@ export const bridgeKeys = {
     deposits: () => [...bridgeKeys.all, "deposits"] as const,
     fee: (currency: BridgeCurrency) => [...bridgeKeys.all, "fee", currency] as const,
     externalAccounts: () => [...bridgeKeys.all, "externalAccounts"] as const,
-    payoutQuote: (amountUsd: string) => [...bridgeKeys.all, "payoutQuote", amountUsd] as const,
+    payoutQuote: (currency: BridgePayoutCurrency, amount: string) => [...bridgeKeys.all, "payoutQuote", currency, amount] as const,
     payouts: () => [...bridgeKeys.all, "payouts"] as const,
 };
 
 /** Polled while the customer hasn't yet reached a terminal-ish state — Bridge's real onboarding resolves in seconds to minutes once documents are submitted. */
 export function useBridgeCustomer() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BridgeCustomerDto | null>({
-        queryKey: bridgeKeys.customer(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<BridgeCustomerDto | null>>("/bridge/customer");
+        queryKey: scope(bridgeKeys.customer()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<BridgeCustomerDto | null>>("/bridge/customer", { signal });
             return res.data.data;
         },
         refetchInterval: process.env.NODE_ENV === 'development' ? false : (query) => {
@@ -98,10 +104,13 @@ export function useRefreshBridgeCustomer() {
 
 /** The fee gating account requests for ONE currency — charged separately per currency, see BridgeAccountFeeDto's own note. */
 export function useBridgeAccountFee(currency: BridgeCurrency) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BridgeAccountFeeDto>({
-        queryKey: bridgeKeys.fee(currency),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<BridgeAccountFeeDto>>("/bridge/accounts/fee", { params: { currency } });
+        queryKey: scope(bridgeKeys.fee(currency)),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<BridgeAccountFeeDto>>("/bridge/accounts/fee", { params: { currency }, signal });
             return res.data.data;
         },
     });
@@ -122,10 +131,13 @@ export function usePayBridgeAccountFee() {
 }
 
 export function useBridgeAccounts() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BridgeVirtualAccountDto[]>({
-        queryKey: bridgeKeys.accounts(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<BridgeVirtualAccountDto[]>>("/bridge/accounts");
+        queryKey: scope(bridgeKeys.accounts()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<BridgeVirtualAccountDto[]>>("/bridge/accounts", { signal });
             return res.data.data;
         },
     });
@@ -147,10 +159,13 @@ export function useRequestBridgeAccount() {
 
 /** Deposits settle async (webhook-driven) — polled while any is still RECEIVED (not yet CREDITED). */
 export function useBridgeDeposits() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BridgeDepositDto[]>({
-        queryKey: bridgeKeys.deposits(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<BridgeDepositDto[]>>("/bridge/accounts/deposits");
+        queryKey: scope(bridgeKeys.deposits()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<BridgeDepositDto[]>>("/bridge/accounts/deposits", { signal });
             return res.data.data;
         },
         refetchInterval: process.env.NODE_ENV === 'development' ? false : (query) => {
@@ -164,10 +179,13 @@ export function useBridgeDeposits() {
 // ─── Foreign Payouts — sending money OUT ───────────────────────────────────
 
 export function useBridgeExternalAccounts() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BridgeExternalAccountDto[]>({
-        queryKey: bridgeKeys.externalAccounts(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<BridgeExternalAccountDto[]>>("/bridge/external-accounts");
+        queryKey: scope(bridgeKeys.externalAccounts()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<BridgeExternalAccountDto[]>>("/bridge/external-accounts", { signal });
             return res.data.data;
         },
     });
@@ -186,17 +204,33 @@ export function useCreateBridgeExternalAccount() {
     });
 }
 
-/** A live quote — no side effects, so this is safe to fire on every keystroke (debounced by the caller). Disabled while `amountUsd` is empty. */
-export function useBridgePayoutQuote(amountUsd: string) {
+/** Fixes a USD recipient's address in place — see the backend's UpdateExternalAccountAddressParams note on why this exists instead of re-registering. */
+export function useUpdateBridgeExternalAccountAddress() {
+    const queryClient = useQueryClient();
+    return useMutation<void, Error, { id: string; dto: UpdateBridgeExternalAccountAddressDto }>({
+        mutationFn: async ({ id, dto }) => {
+            await apiClient.put(`/bridge/external-accounts/${id}/address`, dto);
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: bridgeKeys.externalAccounts() });
+        },
+    });
+}
+
+/** A live quote — no side effects, so this is safe to fire on every keystroke (debounced by the caller). `amount` is native entry — in `currency`, the recipient's own currency, not a USD-equivalent. Disabled while `amount` is empty. */
+export function useBridgePayoutQuote(currency: BridgePayoutCurrency, amount: string) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BridgePayoutQuoteDto>({
-        queryKey: bridgeKeys.payoutQuote(amountUsd),
-        queryFn: async () => {
+        queryKey: scope(bridgeKeys.payoutQuote(currency, amount)),
+        queryFn: async ({ signal }) => {
             const res = await apiClient.get<ApiResponse<BridgePayoutQuoteDto>>("/bridge/payouts/quote", {
-                params: { amountUsd },
+                params: { currency, amount },
+                signal,
             });
             return res.data.data;
         },
-        enabled: Number(amountUsd) > 0,
+        enabled: customerEnabled && Number(amount) > 0,
     });
 }
 
@@ -215,10 +249,13 @@ export function useInitiateBridgePayout() {
 }
 
 export function useBridgePayouts() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<BridgePayoutDto[]>({
-        queryKey: bridgeKeys.payouts(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<BridgePayoutDto[]>>("/bridge/payouts");
+        queryKey: scope(bridgeKeys.payouts()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<BridgePayoutDto[]>>("/bridge/payouts", { signal });
             return res.data.data;
         },
     });

@@ -8,20 +8,17 @@
  *
  * Built only from real figures:
  *   - the coin's naira price (GET /crypto/prices - the same rate store the server credits from; the real credit
- *     uses the rate at the moment the deposit lands, so this is always called an estimate),
- *   - the fee estimate (GET /crypto/fee-estimate - service-fee percent and, with enough history, the range of
- *     network fees this coin's recent deposits were actually charged; applied only while deposits are credited
- *     net of fees).
- * No price, no number. No minimum warning: any amount sent is processed and credited.
+ *     uses the rate at the moment the deposit lands, so this is always called an estimate).
+ * No price, no number.
  */
 import * as React from "react";
 import { ArrowDownUp, Loader2 } from "lucide-react";
 import { IconArrowLeft as ArrowLeft } from "@/components/icons";
 
 import { Button } from "@/components/shared/button";
-import { useCryptoCurrencies, useCryptoPrices, useCryptoFeeEstimate } from "@/lib/queries/crypto";
+import { useCryptoCurrencies, useCryptoPrices } from "@/lib/queries/crypto";
 import { cn } from "@/lib/cn";
-import { CurrencyAvatar } from "./shared";
+import { CurrencyAvatar, networkLabel } from "./shared";
 
 const STABLE = new Set(["USDT", "USDC", "DAI", "BUSD", "TUSD", "FDUSD", "PYUSD"]);
 const NAIRA_PRESETS = [20_000, 50_000, 100_000, 500_000];
@@ -71,7 +68,6 @@ interface RateCalculatorViewProps {
 export function RateCalculatorView({ assetCode, onContinue, onBack, isMobile = false }: RateCalculatorViewProps) {
     const { data: currencies } = useCryptoCurrencies();
     const pricesQuery = useCryptoPrices();
-    const { data: feeEstimate } = useCryptoFeeEstimate(assetCode ?? null);
 
     const currency = currencies?.find((c) => c.code === assetCode) ?? null;
     const symbol = currency?.coin ?? (assetCode ?? "").toUpperCase();
@@ -98,21 +94,8 @@ export function RateCalculatorView({ assetCode, onContinue, onBack, isMobile = f
     }, [assetCode]);
     const typedNum = Number(typed) || 0;
 
-    const netOfFees = feeEstimate?.creditsNetOfFees === true;
-    const pct = netOfFees && feeEstimate?.serviceFeePercent ? Number(feeEstimate.serviceFeePercent) / 100 : 0;
-    const nf = netOfFees ? feeEstimate?.networkFee ?? null : null;
-    const feeMin = nf ? Number(nf.min) : 0;
-    const feeMax = nf ? Number(nf.max) : 0;
-    const feeMid = (feeMin + feeMax) / 2;
-    const keep = 1 - pct;
-
-    // naira = (coin - networkFee) x (1 - servicePct) x price, either way round
-    const sendCoin = mode === "coin" ? typedNum : hasPrice && typedNum > 0 ? typedNum / (keep * price!) + feeMid : 0;
-    const getMid = hasPrice ? Math.max(0, (sendCoin - feeMid) * keep * price!) : 0;
-    const getLow = hasPrice ? Math.max(0, (sendCoin - feeMax) * keep * price!) : 0;
-    const getHigh = hasPrice ? Math.max(0, (sendCoin - feeMin) * keep * price!) : 0;
-    const showRange = !!nf && feeMax > feeMin && sendCoin > 0;
-    const eatenByFees = sendCoin > 0 && hasPrice && getMid <= 0;
+    const sendCoin = mode === "coin" ? typedNum : hasPrice ? typedNum / price! : 0;
+    const get = hasPrice ? sendCoin * price! : 0;
 
     const presets: { label: string; value: string }[] =
         mode === "naira"
@@ -129,7 +112,7 @@ export function RateCalculatorView({ assetCode, onContinue, onBack, isMobile = f
     const swap = () => {
         if (mode === "coin") {
             setMode("naira");
-            setTyped(getMid > 0 ? String(Math.round(getMid)) : "");
+            setTyped(get > 0 ? String(Math.round(get)) : "");
         } else {
             setMode("coin");
             setTyped(sendCoin > 0 ? String(Number(sendCoin.toFixed(sendCoin >= 1 ? 4 : 8))) : "");
@@ -163,7 +146,7 @@ export function RateCalculatorView({ assetCode, onContinue, onBack, isMobile = f
                     <h1 className="truncate text-xl font-bold tracking-tight text-ink">What you&apos;ll get</h1>
                     <p className="text-sm font-medium text-muted">
                         {symbol}
-                        {currency?.network ? ` on ${currency.network}` : ""}
+                        {currency ? ` on ${networkLabel(currency)}` : ""}
                     </p>
                 </div>
             </div>
@@ -208,53 +191,9 @@ export function RateCalculatorView({ assetCode, onContinue, onBack, isMobile = f
                     <p className="mt-1 text-2xl font-bold text-muted">Rate unavailable</p>
                 ) : (
                     <p className="mt-1 truncate text-3xl font-extrabold tracking-tight tabular-nums text-violet-700 dark:text-violet-300" aria-live="polite">
-                        {mode === "coin" ? naira(getMid) : coin(sendCoin, symbol)}
+                        {mode === "coin" ? naira(get) : coin(sendCoin, symbol)}
                     </p>
                 )}
-                {hasPrice && showRange && mode === "coin" && (
-                    <p className="mt-1 text-[13px] font-medium text-muted">
-                        Between {naira(getLow)} and {naira(getHigh)}, depending on the network fee
-                    </p>
-                )}
-                {hasPrice && mode === "naira" && sendCoin > 0 && (
-                    <p className="mt-1 text-[13px] font-medium text-muted">
-                        Send a little more to be safe: network fees vary from deposit to deposit
-                    </p>
-                )}
-
-                {eatenByFees && (
-                    <p className="mt-4 text-sm font-semibold text-red-600 dark:text-red-400">
-                        This is less than the network fee, so nothing would reach your wallet.
-                    </p>
-                )}
-
-                {/* How we got there */}
-                {hasPrice && sendCoin > 0 && !eatenByFees && (
-                    <div className="mt-5 rounded-2xl bg-gray-50 px-4 py-1.5 dark:bg-white/5">
-                        <Row label={`${coin(sendCoin, symbol)} at ${naira(price!)} each`} value={naira(sendCoin * price!)} />
-                        {nf ? (
-                            <Row
-                                label={
-                                    feeMin === feeMax
-                                        ? `Network fee, about ${coin(feeMin, symbol)}`
-                                        : `Network fee, ${coin(feeMin, "")} to ${coin(feeMax, symbol)}`
-                                }
-                                value={`– ${naira(feeMid * price!)}`}
-                            />
-                        ) : netOfFees ? (
-                            <Row label="Network fee" value="Comes off this" muted />
-                        ) : null}
-                        {pct > 0 && (
-                            <Row
-                                label={`Service fee, ${feeEstimate!.serviceFeePercent}%`}
-                                value={`– ${naira(Math.max(0, sendCoin - feeMid) * pct * price!)}`}
-                            />
-                        )}
-                        <div className="my-0.5 h-px bg-border" />
-                        <Row label="Into your wallet" value={`≈ ${naira(getMid)}`} strong />
-                    </div>
-                )}
-
                 {hasPrice ? (
                     <p className="mt-3 text-xs leading-5 text-muted">
                         1 {symbol} ≈ {naira(price!)}. Rate updated {secondsAgo(pricesQuery.dataUpdatedAt || now, now)}. Your
@@ -296,23 +235,6 @@ export function RateCalculatorView({ assetCode, onContinue, onBack, isMobile = f
                     </Button>
                 </div>
             </div>
-        </div>
-    );
-}
-
-function Row({ label, value, strong, muted }: { label: string; value: string; strong?: boolean; muted?: boolean }) {
-    return (
-        <div className="flex items-center justify-between gap-3 py-2">
-            <span className={cn("text-[13.5px] font-medium text-body", strong && "text-[15px] font-bold text-ink")}>{label}</span>
-            <span
-                className={cn(
-                    "text-[13.5px] font-semibold tabular-nums text-ink",
-                    strong && "text-[15px] font-bold",
-                    muted && "font-medium text-muted",
-                )}
-            >
-                {value}
-            </span>
         </div>
     );
 }

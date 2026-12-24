@@ -5,8 +5,8 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { RegisterStepThree } from "@/components/auth/RegisterStepThree";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
-import { apiClient } from "@/lib/api-client";
-import type { ApiResponse, AuthTokensDto } from "@/lib/types/api";
+import { parsePendingVerification } from "@/lib/verification-token";
+import type { AuthTokensDto } from "@/lib/types/api";
 
 export default function VerifyEmailPage() {
     const searchParams = useSearchParams();
@@ -19,22 +19,61 @@ export default function VerifyEmailPage() {
 
     React.useEffect(() => {
         if (!email) {
+            setTempTokens(null);
             router.replace("/login");
             return;
         }
 
-        const storedTokensStr = sessionStorage.getItem("pending_verification_tokens");
-        if (storedTokensStr) {
-            setTempTokens(JSON.parse(storedTokensStr));
-        } else {
+        try {
+            const result = parsePendingVerification(
+                sessionStorage.getItem("pending_verification_tokens"),
+                email,
+            );
+
+            if (result.kind !== "valid") {
+                setTempTokens(null);
+                if (result.kind === "mismatch" || result.kind === "invalid") {
+                    sessionStorage.removeItem("pending_verification_tokens");
+                    toast.error("That verification session is no longer valid. Please sign in again.");
+                }
+                router.replace("/login");
+                return;
+            }
+
+            setTempTokens(result.tokens);
+        } catch {
+            setTempTokens(null);
+            try {
+                sessionStorage.removeItem("pending_verification_tokens");
+            } catch {
+                /* storage may be blocked; no usable pending state either way */
+            }
             router.replace("/login");
         }
     }, [email, router]);
 
-    const handleVerifySuccess = () => {
-        sessionStorage.removeItem("pending_verification_tokens");
+    const handleVerifySuccess = async () => {
+        try {
+            sessionStorage.removeItem("pending_verification_tokens");
+        } catch {
+            /* storage may be blocked; finalizeLogin clears it again where possible */
+        }
         if (tempTokens) {
-            finalizeLogin(tempTokens);
+            // Verification has already succeeded. Make /users/me authoritative
+            // for the freshly verified profile before the session is navigated on.
+            // finalizeLogin re-checks the full token shape and email ownership;
+            // a rejected pair must never establish a session.
+            try {
+                await finalizeLogin(tempTokens, { revalidate: true, expectedEmail: email });
+            } catch {
+                try {
+                    sessionStorage.removeItem("pending_verification_tokens");
+                } catch {
+                    /* storage may be blocked; the rejected session is still not installed */
+                }
+                toast.error("That verification session is no longer valid. Please sign in again.");
+                router.replace("/login");
+            }
         } else {
             router.replace("/login");
         }

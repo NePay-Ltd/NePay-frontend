@@ -3,16 +3,32 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "@/lib/api-client";
+import { apiClient, getTokens } from "@/lib/api-client";
 import { ResolveAccountResponseDto, WithdrawalResponseDto, WithdrawalRepeatDto, ApiResponse, FeeSchedule } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 /**
  * "Repeat transfer" on a receipt: a past transfer's bank, account and amount, from its ledger entry id (the transfer
  * itself or its refund). The receipt only puts the id in the URL (/transfer?repeat=<id>), never the account number;
  * the transfer page fetches this, fills the form, and the customer still confirms with their PIN.
  */
-export async function fetchRepeatTransfer(ledgerEntryId: string): Promise<WithdrawalRepeatDto> {
-    const res = await apiClient.get<ApiResponse<WithdrawalRepeatDto>>(`/withdrawals/repeat/${encodeURIComponent(ledgerEntryId)}`);
+export async function fetchRepeatTransfer(
+    ledgerEntryId: string,
+    options?: { signal?: AbortSignal; expectedUserId?: string | null },
+): Promise<WithdrawalRepeatDto> {
+    const signal = options?.signal;
+    const expectedUserId = options?.expectedUserId;
+    const stale = () => new DOMException("Repeat transfer request aborted", "AbortError");
+    if (signal?.aborted) throw stale();
+
+    const res = await apiClient.get<ApiResponse<WithdrawalRepeatDto>>(
+        `/withdrawals/repeat/${encodeURIComponent(ledgerEntryId)}`,
+        signal ? { signal } : undefined,
+    );
+    // An account switch aborts the request and replaces the stored token pair
+    // synchronously. Check both: an answer that lands just before React runs the
+    // effect cleanup must still never be handed back as the new account's data.
+    if (signal?.aborted || (expectedUserId && getTokens()?.user.id !== expectedUserId)) throw stale();
     return res.data.data;
 }
 
@@ -63,10 +79,13 @@ export function useBankList() {
 }
 
 export function useSavedBankAccounts() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<SavedBankAccount[]>({
-        queryKey: transferKeys.savedAccounts(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<SavedBankAccount[]>>("/withdrawals/accounts");
+        queryKey: scope(transferKeys.savedAccounts()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<SavedBankAccount[]>>("/withdrawals/accounts", { signal });
             return res.data.data;
         },
     });
@@ -131,13 +150,20 @@ export function useInitiateTransfer() {
 }
 
 export function useTransferStatus(withdrawalId: string | null) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<WithdrawalResponseDto>({
-        queryKey: transferKeys.status(withdrawalId!),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<WithdrawalResponseDto>>(`/withdrawals/${withdrawalId}`);
+        queryKey: scope(transferKeys.status(withdrawalId!)),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<WithdrawalResponseDto>>(`/withdrawals/${withdrawalId}`, { signal });
             return res.data.data;
         },
-        enabled: !!withdrawalId,
-        refetchInterval: process.env.NODE_ENV === 'development' ? false : 3000,
+        enabled: customerEnabled && !!withdrawalId,
+        // Stop only on a terminal withdrawal status. Missing data and future
+        // statuses keep polling, matching the services status hook's pattern.
+        refetchInterval: process.env.NODE_ENV === 'development' ? false : (query) => {
+            const status = query.state.data?.status;
+            return status !== "COMPLETED" && status !== "FAILED" ? 3000 : false;
+        },
     });
 }

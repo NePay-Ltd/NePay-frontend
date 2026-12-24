@@ -72,7 +72,7 @@ export function Footer() {
             <br className="md:hidden" />
             <span className="md:before:content-['_·_']">NePay is a product of Circle Technology Limited.</span>
           </p>
-          <p className="text-[10px] sm:text-xs text-marketing-secondary/60 text-center md:text-right max-w-xl leading-relaxed">
+          <p className="text-[10px] sm:text-xs text-marketing-secondary/90 text-center md:text-right max-w-xl leading-relaxed">
             Important: Any crypto conversion cashback offered is a variable, execution-linked bonus and should never be considered a guaranteed return, yield, or interest.
           </p>
         </div>

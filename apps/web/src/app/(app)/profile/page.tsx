@@ -262,14 +262,14 @@ export default function ProfilePage() {
                             title="Personal Information"
                             trailing={<ChevronRight className="h-5 w-5 text-muted" />}
                             onClick={() => setEditModalOpen(true)}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                         <RowItem
                             icon={Receipt}
                             title="Activity & Transactions"
                             trailing={<ChevronRight className="h-5 w-5 text-muted" />}
                             onClick={() => router.push("/transactions")}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                         <RowItem
                             icon={ShieldCheck}
@@ -284,7 +284,7 @@ export default function ProfilePage() {
                                 </div>
                             }
                             onClick={() => router.push("/kyc")}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                         <RowItem
                             icon={Medal}
@@ -311,21 +311,21 @@ export default function ProfilePage() {
                                 </div>
                             }
                             onClick={() => router.push("/upgrade-tier")}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                         <RowItem
                             icon={Lock}
                             title="Security"
                             trailing={<ChevronRight className="h-5 w-5 text-muted" />}
                             onClick={() => router.push("/security")}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                         <RowItem
                             icon={CreditCard}
                             title="Virtual Card"
                             trailing={<ChevronRight className="h-5 w-5 text-muted" />}
                             onClick={() => router.push("/card")}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                     </div>
                 </PanelBody>
@@ -348,7 +348,7 @@ export default function ProfilePage() {
                                     onCheckedChange={setPushEnabled}
                                 />
                             }
-                            className="px-5"
+                            className="px-3"
                         />
                         <RowItem
                             icon={Mail}
@@ -360,7 +360,7 @@ export default function ProfilePage() {
                                     onCheckedChange={onEmailReceiptsChange}
                                 />
                             }
-                            className="px-5"
+                            className="px-3"
                         />
                     </div>
                 </PanelBody>
@@ -378,14 +378,14 @@ export default function ProfilePage() {
                             title="Help & Support"
                             trailing={<ChevronRight className="h-5 w-5 text-muted" />}
                             onClick={() => router.push("/support")}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                         <RowItem
                             icon={Info}
                             title="About NePay"
                             trailing={<ChevronRight className="h-5 w-5 text-muted" />}
                             onClick={() => router.push("/about")}
-                            className="cursor-pointer px-5 hover:bg-gray-50 dark:hover:bg-white/5"
+                            className="cursor-pointer px-3 hover:bg-gray-50 dark:hover:bg-white/5"
                         />
                     </div>
                 </PanelBody>
@@ -405,7 +405,7 @@ export default function ProfilePage() {
                             subtitle="Permanently delete your account and all data"
                             trailing={<ChevronRight className="h-5 w-5 text-red-300" />}
                             onClick={() => setDeleteModalOpen(true)}
-                            className="cursor-pointer px-5 hover:bg-red-50 dark:hover:bg-red-950/30"
+                            className="cursor-pointer px-3 hover:bg-red-50 dark:hover:bg-red-950/30"
                         />
                     </div>
                 </PanelBody>

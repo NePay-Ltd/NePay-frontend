@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { IconBell as Bell } from "@/components/icons";;
-import { useNotifications, useMarkAllRead } from "@/lib/queries/notifications";
+import { useNotifications, useMarkAllRead, useUnreadNotificationCount } from "@/lib/queries/notifications";
 
 import { Panel } from "@/components/shared/panel";
 import { Button } from "@/components/shared/button";
@@ -20,20 +20,22 @@ export default function NotificationsPage() {
     } = useNotifications();
 
     const { mutate: markAllRead, isPending: markingRead } = useMarkAllRead();
+    // The badge counts up to 100 entries; the loaded list is only 20 at a time.
+    const { data: unreadCount = 0 } = useUnreadNotificationCount();
 
     // Flatten pages into a single array
     const notifications = React.useMemo(() => {
         return data?.pages.flatMap((page) => page.items) || [];
     }, [data]);
 
-    const hasUnread = notifications.some((n) => !n.read);
+    const hasUnread = unreadCount > 0 || notifications.some((n) => !n.read);
 
     return (
         <div className="mx-auto max-w-2xl space-y-4 pb-24 sm:pb-8 px-0 sm:px-0">
             {/* Page Header */}
             <div className="flex items-center justify-between px-1 sm:px-0 pt-2 sm:pt-0">
                 <h1 className="text-2xl font-bold text-ink sm:text-3xl">Notifications</h1>
-                {notifications.length > 0 && (
+                {(notifications.length > 0 || unreadCount > 0) && (
                     <button
                         type="button"
                         onClick={() => markAllRead()}

@@ -91,7 +91,7 @@ function formatDateSmart(dateString?: string) {
 export function TransactionRow({ tx, variant = "compact", onViewReceipt }: TransactionRowProps) {
     const masked = useUiStore((s) => s.masked);
     const isCredit = tx.amount > 0;
-    const amountClass = isCredit ? "text-green-500" : "text-ink";
+    const amountClass = isCredit ? "text-green-700" : "text-ink";
 
     const amountStr = masked ? "******" : <>{isCredit ? "+" : ""}{formatNaira(tx.amount)}</>;
 
@@ -153,7 +153,7 @@ export function TransactionRow({ tx, variant = "compact", onViewReceipt }: Trans
                 </p>
                 <p className={cn(
                     "text-[10px] font-bold mt-0.5",
-                    tx.status === "success" ? "text-green-500" : tx.status === "pending" ? "text-amber-500" : "text-red-500"
+                    tx.status === "success" ? "text-green-700" : tx.status === "pending" ? "text-amber-700" : "text-red-600"
                 )}>
                     {tx.status === "success" ? "Completed" : tx.status === "pending" ? "Pending" : "Failed"}
                 </p>

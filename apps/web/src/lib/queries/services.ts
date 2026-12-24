@@ -4,6 +4,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { useCustomerQueryScope } from "./use-customer-query";
 import {
     UtilityPurchaseResponseDto,
     UtilityQuoteDto,
@@ -75,10 +76,13 @@ function toSavedBiller(raw: RawSavedBeneficiary): SavedBiller {
 }
 
 export function useSavedBillers() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<SavedBiller[]>({
-        queryKey: servicesKeys.savedBillers(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<RawSavedBeneficiary[]>>("/utilities/beneficiaries");
+        queryKey: scope(servicesKeys.savedBillers()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<RawSavedBeneficiary[]>>("/utilities/beneficiaries", { signal });
             return res.data.data.map(toSavedBiller);
         },
     });
@@ -188,13 +192,15 @@ export function useVerifySmartcard() {
  * screen must show the server's own figure rather than work it out itself.
  */
 export function useUtilityQuote(category: "AIRTIME" | "DATA", amount: number) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<UtilityQuoteDto>({
-        queryKey: ["utilities", "quote", category, amount],
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<UtilityQuoteDto>>("/utilities/quote", { params: { category, amount: amount.toFixed(2) } });
+        queryKey: scope(["utilities", "quote", category, amount]),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<UtilityQuoteDto>>("/utilities/quote", { params: { category, amount: amount.toFixed(2) }, signal });
             return res.data.data;
         },
-        enabled: amount > 0,
+        enabled: customerEnabled && amount > 0,
         staleTime: 60_000,
     });
 }
@@ -285,13 +291,15 @@ export function usePayCableTv() {
 }
 
 export function useServiceTransactionStatus(transactionId: string | null) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<UtilityPurchaseResponseDto>({
-        queryKey: servicesKeys.status(transactionId!),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<UtilityPurchaseResponseDto>>(`/utilities/purchases/${transactionId}`);
+        queryKey: scope(servicesKeys.status(transactionId!)),
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<UtilityPurchaseResponseDto>>(`/utilities/purchases/${transactionId}`, { signal });
             return res.data.data;
         },
-        enabled: !!transactionId,
+        enabled: customerEnabled && !!transactionId,
         refetchInterval: process.env.NODE_ENV === 'development' ? false : (query) => query.state.data?.status === "PROCESSING" ? 3000 : false,
     });
 }

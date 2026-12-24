@@ -7,10 +7,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { IconCheck as Check, IconPlus as Plus, IconBuilding as Landmark, IconBuilding as Building2 } from "@/components/icons";
-import { ChevronsUpDown, Loader2, Search, X } from "lucide-react";
+import { ChevronRight, ChevronsUpDown, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/cn";
+import { getTokens } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 import { formatNaira } from "@/lib/format";
 import { overviewKeys, useOverviewSummary } from "@/lib/queries/overview";
 import { walletKeys } from "@/lib/queries/wallet";
@@ -33,14 +35,19 @@ import { RequireKyc } from "@/components/shared/require-kyc";
 import { Button } from "@/components/shared/button";
 import { Chip } from "@/components/shared/chip";
 import { Panel, PanelHeader, PanelBody } from "@/components/shared/panel";
+import { EmptyState } from "@/components/shared/empty-state";
+import { Skeleton } from "@/components/shared/skeletons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TransactionModal, type TransactionState } from "@/components/shared/transaction-modal";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmRemoveDialog } from "@/components/shared/confirm-remove-dialog";
 import { maskAccount } from "@/lib/receipt-config";
+import { AddRecipientModal, SendForm } from "@/components/shared/bridge-send-abroad";
+import { useBridgeExternalAccounts } from "@/lib/queries/bridge";
 
 const PRESET_AMOUNTS = [10000, 50000, 100000];
 
@@ -61,6 +68,20 @@ function cleanNarrationInput(value: string): string {
 
 export default function TransferPage() {
     const router = useRouter();
+    const { user } = useAuth();
+    const repeatOwnerId = user?.id ?? null;
+
+    // Naira vs Abroad — an orthogonal tab, not a replacement for anything
+    // below. Can arrive pre-set from Foreign Accounts' "Send money abroad"
+    // button / a specific recipient's row (?tab=abroad&external=<id>).
+    const [tab, setTab] = React.useState<"naira" | "abroad">("naira");
+    const [externalAccountId, setExternalAccountId] = React.useState<string | null>(null);
+    React.useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("tab") === "abroad") setTab("abroad");
+        const external = params.get("external");
+        if (external) setExternalAccountId(external);
+    }, []);
 
     // ── Queries ──
     const queryClient = useQueryClient();
@@ -137,6 +158,14 @@ export default function TransferPage() {
 
     // ── Bank Account State ──
     const [bankCode, setBankCode] = React.useState("");
+    // Set directly wherever a bank is chosen (saved account, repeat transfer,
+    // or the live picker) — never derived by re-matching bankCode against
+    // bankList. That re-match used to gate the whole confirm flow, and
+    // silently broke it for a saved beneficiary whose bank wasn't in
+    // whatever bank list happened to be loaded (e.g. Nomba's list has 37
+    // fewer entries than VFD's — confirmed live 2026-11-20), since the
+    // backend's own resolveAccount call never depended on that list at all.
+    const [bankName, setBankName] = React.useState("");
     const [accountNumber, setAccountNumber] = React.useState("");
     const [resolvedName, setResolvedName] = React.useState("");
     const [saveAccount, setSaveAccount] = React.useState(true);
@@ -200,7 +229,6 @@ export default function TransferPage() {
             transform: "translate(-50%, -50%)",
         };
     
-    const selectedBank = bankList.find(b => b.bankCode === bankCode);
     const filteredBankList = React.useMemo(() => {
         const q = bankSearchQuery.trim().toLowerCase();
         if (!q) return bankList;
@@ -228,26 +256,72 @@ export default function TransferPage() {
     // "Repeat transfer" from a receipt (/transfer?repeat=<ledger entry id>): fill in the same bank, account and exact
     // amount. The account is still looked up afresh by the effect above, and the amount stays an ordinary field.
     const [repeatNote, setRepeatNote] = React.useState(false);
+
+    // A repeat prefill belongs to the account that requested it. When that
+    // identity changes, reset every local value that could otherwise be sent
+    // under the new account. The ref keeps the first render untouched.
+    const formOwnerRef = React.useRef(repeatOwnerId);
+    React.useEffect(() => {
+        if (formOwnerRef.current === repeatOwnerId) return;
+        formOwnerRef.current = repeatOwnerId;
+
+        setBankCode("");
+        setBankName("");
+        setAccountNumber("");
+        setResolvedName("");
+        setNarration("");
+        setSaveAccount(true);
+        setRepeatNote(false);
+        form.reset({ amount: 0 });
+        setResolutionToken(null);
+        setTxId(null);
+        setTxState("confirm");
+        setModalOpen(false);
+        setAccountToRemove(null);
+        setBankPickerOpen(false);
+        setBankSearchQuery("");
+    }, [repeatOwnerId, form]);
+
     React.useEffect(() => {
         const repeatId = new URLSearchParams(window.location.search).get("repeat");
-        if (!repeatId) return;
+        // A repeat-transfer lookup is customer data: wait for an authenticated
+        // identity and abort it if that identity changes before the response.
+        if (!repeatId || !repeatOwnerId) return;
+
+        const controller = new AbortController();
         let cancelled = false;
-        fetchRepeatTransfer(repeatId)
+        fetchRepeatTransfer(repeatId, { signal: controller.signal, expectedUserId: repeatOwnerId })
             .then((r) => {
-                if (cancelled) return;
+                // getTokens() is updated synchronously on login/logout/refresh,
+                // so this also covers the window before React runs the cleanup.
+                if (
+                    cancelled ||
+                    controller.signal.aborted ||
+                    getTokens()?.user.id !== repeatOwnerId
+                ) return;
                 setBankCode(r.bankCode);
+                setBankName(r.bankName ?? "");
                 setAccountNumber(r.accountNumber);
                 const amount = Number(r.amount);
                 if (Number.isFinite(amount) && amount > 0) form.setValue("amount", amount, { shouldValidate: true });
                 setRepeatNote(true);
             })
             .catch(() => {
-                if (!cancelled) toast.error("Couldn't load that transfer. Please fill in the details.");
+                // A request aborted by an identity switch is not a failed
+                // transfer for the new account; do not show a misleading toast.
+                if (
+                    !cancelled &&
+                    !controller.signal.aborted &&
+                    getTokens()?.user.id === repeatOwnerId
+                ) {
+                    toast.error("Couldn't load that transfer. Please fill in the details.");
+                }
             });
         return () => {
             cancelled = true;
+            controller.abort();
         };
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [repeatOwnerId, form]); // eslint-disable-line react-hooks/exhaustive-deps
 
         const confirmRemoveSavedAccount = () => {
         if (!accountToRemove) return;
@@ -262,6 +336,7 @@ export default function TransferPage() {
 
     const handleSelectSavedAccount = (acc: any) => {
         setBankCode(acc.bankCode);
+        setBankName(acc.bankName);
         setAccountNumber(acc.accountNumber);
         setResolvedName(acc.accountName);
     };
@@ -283,7 +358,15 @@ export default function TransferPage() {
     };
 
     const handlePinSubmit = (pin: string) => {
-        if (!resolutionToken || !selectedBank) return;
+        // Only resolutionToken/bankCode/accountNumber actually matter for the
+        // transfer itself — bankName is cosmetic. Never silently no-op: a
+        // payment screen that does nothing when clicked, with no feedback,
+        // is exactly the bug this replaces (confirmed live 2026-11-20).
+        if (!resolutionToken || !bankCode || !accountNumber) {
+            toast.error("Something went wrong with this transfer. Please start over.");
+            setTxState("error");
+            return;
+        }
         setTxState("processing");
         initiateMutation.mutate(
             {
@@ -350,6 +433,17 @@ export default function TransferPage() {
                     </p>
                 </div>
 
+                <Tabs value={tab} onValueChange={(v) => setTab(v as "naira" | "abroad")}>
+                    <TabsList className="w-full max-w-xs grid grid-cols-2">
+                        <TabsTrigger value="naira">Naira</TabsTrigger>
+                        <TabsTrigger value="abroad">Abroad</TabsTrigger>
+                    </TabsList>
+
+                    <TabsContent value="abroad" className="pt-6">
+                        <AbroadTab initialExternalAccountId={externalAccountId} />
+                    </TabsContent>
+
+                    <TabsContent value="naira" className="pt-6">
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-12 md:gap-10">
                     {/* ── Left Column (Form) ── */}
                     <div className="space-y-6 md:col-span-7">
@@ -380,13 +474,13 @@ export default function TransferPage() {
                                                     type="button"
                                                     className="hidden h-12 w-full items-center justify-between rounded-md border border-border bg-white px-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 md:flex"
                                                 >
-                                                    <span className={selectedBank ? "text-ink" : "text-muted"}>
-                                                        {selectedBank ? selectedBank.bankName : "Select a bank"}
+                                                    <span className={bankName ? "text-ink" : "text-muted"}>
+                                                        {bankName || "Select a bank"}
                                                     </span>
                                                     <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                                                 </button>
                                             </PopoverTrigger>
-                                            <PopoverContent className="w-[340px] p-0 md:w-[400px]">
+                                            <PopoverContent className="w-[340px] p-0 shadow-none md:w-[400px]">
                                                 <div className="rounded-md border-0 bg-white shadow-none">
                                                     <div className="flex items-center gap-2 border-b border-border px-3 py-2">
                                                         <Search className="h-4 w-4 shrink-0 text-muted" />
@@ -412,6 +506,7 @@ export default function TransferPage() {
                                                                     )}
                                                                     onClick={() => {
                                                                         setBankCode(b.bankCode);
+                                                                        setBankName(b.bankName);
                                                                         setBankPickerOpen(false);
                                                                         setBankSearchQuery("");
                                                                     }}
@@ -430,8 +525,8 @@ export default function TransferPage() {
                                                     type="button"
                                                     className="flex h-12 w-full items-center justify-between rounded-md border border-border bg-white px-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 md:hidden"
                                                 >
-                                                    <span className={selectedBank ? "text-ink" : "text-muted"}>
-                                                        {selectedBank ? selectedBank.bankName : "Select a bank"}
+                                                    <span className={bankName ? "text-ink" : "text-muted"}>
+                                                        {bankName || "Select a bank"}
                                                     </span>
                                                     <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                                                 </button>
@@ -439,7 +534,7 @@ export default function TransferPage() {
                                             <DialogContent
                                                 hideCloseButton
                                                 style={mobilePickerStyle}
-                                                className="flex flex-col gap-0 overflow-hidden rounded-2xl border-border bg-white p-0 shadow-xl"
+                                                className="flex flex-col gap-0 overflow-hidden rounded-2xl border-border bg-white p-0 shadow-none"
                                             >
                                                 <div className="shrink-0 border-b border-border px-4 pb-3 pt-5">
                                                     <DialogTitle className="mb-3 pr-8 text-left text-base">Select a bank</DialogTitle>
@@ -468,6 +563,7 @@ export default function TransferPage() {
                                                                 )}
                                                                 onClick={() => {
                                                                     setBankCode(b.bankCode);
+                                                                    setBankName(b.bankName);
                                                                     setBankPickerOpen(false);
                                                                     setBankSearchQuery("");
                                                                 }}
@@ -695,6 +791,8 @@ export default function TransferPage() {
                         </Button>
                     </div>
                 </div>
+                    </TabsContent>
+                </Tabs>
             </div>
 
             <ConfirmRemoveDialog
@@ -726,7 +824,7 @@ export default function TransferPage() {
                             <div className="flex justify-between text-sm">
                                 <span className="text-muted">To</span>
                                 <span className="font-medium text-ink text-right">
-                                    {selectedBank?.bankName}<br/>
+                                    {bankName}<br/>
                                     <span className="text-xs text-body font-mono">{maskAccount(accountNumber)}</span>
                                 </span>
                             </div>
@@ -773,7 +871,7 @@ export default function TransferPage() {
                     <p>
                         We&apos;re sending <span className="font-bold">{formatNaira(watchAmount)}</span> to{" "}
                         <span className="font-bold">{resolvedName}</span>
-                        {selectedBank ? ` (${selectedBank.bankName})` : ""}. Most transfers arrive within a few minutes.
+                        {bankName ? ` (${bankName})` : ""}. Most transfers arrive within a few minutes.
                         We&apos;ll notify you when it lands, so you can safely close this.
                     </p>
                 }
@@ -815,5 +913,68 @@ export default function TransferPage() {
                 onPinSubmit={handlePinSubmit}
             />
         </RequireKyc>
+    );
+}
+
+/** Transfer's Abroad tab — pick a saved Bridge recipient (or add a new one), then the same SendForm bridge-send-abroad.tsx already uses. */
+function AbroadTab({ initialExternalAccountId }: { initialExternalAccountId: string | null }) {
+    const { data: recipients, isPending: recipientsLoading } = useBridgeExternalAccounts();
+    const [selectedId, setSelectedId] = React.useState<string | null>(initialExternalAccountId);
+    const [addOpen, setAddOpen] = React.useState(false);
+
+    const recipient = recipients?.find((r) => r.id === selectedId) ?? null;
+
+    if (recipient) {
+        return <SendForm key={recipient.id} recipient={recipient} onSent={() => setSelectedId(null)} />;
+    }
+
+    return (
+        <>
+            <Panel>
+                <PanelHeader
+                    title="Who are you sending to?"
+                    description="Pick a recipient, or add a new one"
+                    action={
+                        <Button size="sm" variant="primary" onClick={() => setAddOpen(true)}>
+                            <Plus className="mr-1.5 h-3.5 w-3.5" />
+                            Add recipient
+                        </Button>
+                    }
+                />
+                <PanelBody>
+                    {recipientsLoading ? (
+                        <Skeleton className="h-16 w-full rounded-xl" />
+                    ) : !recipients || recipients.length === 0 ? (
+                        <EmptyState
+                            icon={Building2}
+                            heading="No recipients yet"
+                            description="Add a bank account abroad to send money to."
+                            className="py-8"
+                        />
+                    ) : (
+                        <div className="space-y-2">
+                            {recipients.map((r) => (
+                                <button
+                                    key={r.id}
+                                    type="button"
+                                    onClick={() => setSelectedId(r.id)}
+                                    className="flex w-full items-center justify-between rounded-lg border border-border bg-white px-3 py-2.5 text-left transition-colors hover:border-violet-300 dark:bg-gray-900"
+                                >
+                                    <span>
+                                        <span className="block text-sm font-bold text-ink">{r.accountOwnerName}</span>
+                                        <span className="block text-xs text-muted">
+                                            {r.currency} account ending •••• {r.last4}
+                                        </span>
+                                    </span>
+                                    <ChevronRight className="h-4 w-4 shrink-0 text-violet-600" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </PanelBody>
+            </Panel>
+
+            <AddRecipientModal open={addOpen} onOpenChange={setAddOpen} onCreated={(id) => setSelectedId(id)} />
+        </>
     );
 }

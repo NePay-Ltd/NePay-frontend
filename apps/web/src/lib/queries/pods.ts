@@ -10,6 +10,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import type { ApiPaginated, ApiResponse } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 
 export type PodTransactionType = "CRYPTO_SELL" | "GIFT_CARD_SALE";
 
@@ -52,10 +53,13 @@ export const podKeys = {
 };
 
 export function useTodayPods() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<PodSnapshot[]>({
-        queryKey: podKeys.today(),
-        queryFn: async () => {
-            const response = await apiClient.get<ApiResponse<PodSnapshot[]>>("/pods/today");
+        queryKey: scope(podKeys.today()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const response = await apiClient.get<ApiResponse<PodSnapshot[]>>("/pods/today", { signal });
             return response.data.data;
         },
         // Pool progress moves as other customers transact, so a gentle poll is worth it.
@@ -65,11 +69,15 @@ export function useTodayPods() {
 }
 
 export function usePodCashback(page: number, limit = 10) {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<PodCashbackHistory>({
-        queryKey: podKeys.cashback(page),
-        queryFn: async () => {
+        queryKey: scope(podKeys.cashback(page)),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
             const response = await apiClient.get<ApiResponse<PodCashbackHistory>>(
                 `/pods/cashback?page=${page}&limit=${limit}`,
+                { signal },
             );
             return response.data.data;
         },

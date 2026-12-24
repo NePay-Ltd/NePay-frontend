@@ -5,6 +5,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ApiResponse } from "@/lib/types/api";
+import { useCustomerQueryScope } from "./use-customer-query";
 export interface SecuritySettings {
     twoFactorEnabled: boolean;
     biometricsEnabled: boolean;
@@ -27,10 +28,13 @@ export const securityKeys = {
 };
 
 export function useSecuritySettings() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<SecuritySettings>({
-        queryKey: securityKeys.settings(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<SecuritySettings>>("/security/settings");
+        queryKey: scope(securityKeys.settings()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<SecuritySettings>>("/security/settings", { signal });
             return res.data.data;
         },
     });
@@ -38,6 +42,7 @@ export function useSecuritySettings() {
 
 export function useToggleBiometrics() {
     const queryClient = useQueryClient();
+    const { scope } = useCustomerQueryScope();
 
     return useMutation<SecuritySettings, Error, boolean, { previousSettings: SecuritySettings | undefined }>({
         mutationFn: async (enabled) => {
@@ -45,11 +50,11 @@ export function useToggleBiometrics() {
             return { biometricsEnabled: res.data.data.biometricsEnabled } as SecuritySettings;
         },
         onMutate: async (enabled) => {
-            await queryClient.cancelQueries({ queryKey: securityKeys.settings() });
-            const previousSettings = queryClient.getQueryData<SecuritySettings>(securityKeys.settings());
+            await queryClient.cancelQueries({ queryKey: scope(securityKeys.settings()) });
+            const previousSettings = queryClient.getQueryData<SecuritySettings>(scope(securityKeys.settings()));
 
             if (previousSettings) {
-                queryClient.setQueryData<SecuritySettings>(securityKeys.settings(), {
+                queryClient.setQueryData<SecuritySettings>(scope(securityKeys.settings()), {
                     ...previousSettings,
                     biometricsEnabled: enabled,
                 });
@@ -59,7 +64,7 @@ export function useToggleBiometrics() {
         },
         onError: (err, enabled, context) => {
             if (context?.previousSettings) {
-                queryClient.setQueryData(securityKeys.settings(), context.previousSettings);
+                queryClient.setQueryData(scope(securityKeys.settings()), context.previousSettings);
             }
         },
         onSettled: () => {
@@ -158,10 +163,13 @@ export function useChangePassword() {
  * backend writes each row at login time rather than pushing updates.
  */
 export function useLoginActivity() {
+    const { scope, customerEnabled } = useCustomerQueryScope();
+
     return useQuery<LoginActivity[]>({
-        queryKey: securityKeys.loginActivity(),
-        queryFn: async () => {
-            const res = await apiClient.get<ApiResponse<{ items: LoginActivity[] }>>("/security/login-activity");
+        queryKey: scope(securityKeys.loginActivity()),
+        enabled: customerEnabled,
+        queryFn: async ({ signal }) => {
+            const res = await apiClient.get<ApiResponse<{ items: LoginActivity[] }>>("/security/login-activity", { signal });
             return res.data.data.items;
         },
         refetchInterval: process.env.NODE_ENV === 'development' ? false : 20_000,

@@ -9,7 +9,7 @@ export function PrototypeBanner() {
     }
 
     return (
-        <div className="bg-amber-500 px-4 py-1.5 text-center text-xs font-semibold uppercase tracking-wider text-white">
+        <div className="bg-amber-700 px-4 py-1.5 text-center text-xs font-semibold uppercase tracking-wider text-trueWhite">
             Design Only · Mock Data
         </div>
     );

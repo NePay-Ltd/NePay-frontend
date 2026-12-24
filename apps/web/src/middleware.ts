@@ -114,9 +114,14 @@ function backendOrigins(): { http: string; ws: string } {
  */
 function contentSecurityPolicy(nonce: string): string {
     const { http, ws } = backendOrigins();
+    // Next.js dev's React Refresh runtime evaluates strings at load time, so a
+    // strict production-style script-src breaks hydration in `next dev` (the
+    // login form then native-POSTs to /login and never calls the API). Only
+    // relax this in development; production keeps the strict policy.
+    const devScriptSources = process.env.NODE_ENV !== "production" ? " 'unsafe-eval'" : "";
     return `
         default-src 'self';
-        script-src 'self' 'nonce-${nonce}' 'strict-dynamic';
+        script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${devScriptSources};
         style-src 'self' 'unsafe-inline';
         img-src 'self' data: https://res.cloudinary.com https://assets.coincap.io https://vtpass.com https://*.vtpass.com;
         font-src 'self';
