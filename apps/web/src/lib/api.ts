@@ -157,9 +157,9 @@ async function handleResponse(res: Response): Promise<any> {
 }
 
 export const api = {
-    get: (path: string, options?) => request(path, { ...options, method: "GET" }),
-    post: (path: string, body?, options?) => request(path, { ...options, method: "POST", body }),
-    put: (path: string, body?, options?) => request(path, { ...options, method: "PUT", body }),
-    patch: (path: string, body?, options?) => request(path, { ...options, method: "PATCH", body }),
-    delete: (path: string, options?) => request(path, { ...options, method: "DELETE" }),
+    get: (path: string, options?: { method?: HttpMethod; body?: any; query?: any; headers?: Record<string, string>; skipAuthRefresh?: boolean; signal?: AbortSignal }) => request(path, { ...options, method: "GET" }),
+    post: (path: string, body?: any, options?: { method?: HttpMethod; body?: any; query?: any; headers?: Record<string, string>; skipAuthRefresh?: boolean; signal?: AbortSignal }) => request(path, { ...options, method: "POST", body }),
+    put: (path: string, body?: any, options?: { method?: HttpMethod; body?: any; query?: any; headers?: Record<string, string>; skipAuthRefresh?: boolean; signal?: AbortSignal }) => request(path, { ...options, method: "PUT", body }),
+    patch: (path: string, body?: any, options?: { method?: HttpMethod; body?: any; query?: any; headers?: Record<string, string>; skipAuthRefresh?: boolean; signal?: AbortSignal }) => request(path, { ...options, method: "PATCH", body }),
+    delete: (path: string, options?: { method?: HttpMethod; body?: any; query?: any; headers?: Record<string, string>; skipAuthRefresh?: boolean; signal?: AbortSignal }) => request(path, { ...options, method: "DELETE" }),
 };
